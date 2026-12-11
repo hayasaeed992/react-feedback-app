@@ -3,6 +3,42 @@
 Complete, fully fledged flow, ready to show tomorrow. **No SharePoint at all.**
 React JS frontend + Node.js backend, full automation in Node.
 
+## Fix, 2026-12-12, the deployed GitHub Pages page was blank
+
+Levi's screenshot showed an empty Manager dropdown, Review month
+2027-01, "Backend: offline, showing saved data only", and no form at
+all. Root cause: the form data only came from the Node backend
+(`/api/managers`, `/api/assignments`), so on GitHub Pages, where there
+is no backend, the manager list was empty and the Review tab rendered
+nothing. Fixed in `client/src/App.jsx` and new
+`client/src/data/assignments.js`:
+
+- Assignments are bundled into the frontend (all 9 managers, 30
+  assignments, 7 areas, generated from
+  `server/data/assignments.json`), so the form works even when the
+  backend is offline.
+- Default manager is now Fazal Ali Syed and default month is 2026-12
+  (December 2026), prefilled on first load, with his 4 employees
+  (Sadia Khan, Afrah Zareen, Sobia Qureshi, Sadia Shafqat Khan),
+  Employee X of 4, Reviews completed, 7 rating rows, Previous / Save
+  and next / Submit. A bad `?manager=` or `?month=` link falls back
+  to Fazal / 2026-12 instead of showing an empty form.
+- When the backend is online it overrides the bundled data. When it
+  is offline, reviews save to localStorage in the browser and the
+  banner says "Saved locally, will sync when the backend is online".
+  The Tracker and Reports tabs also fall back to the bundled data
+  plus locally saved reviews when the backend is not connected.
+- The test mail text and the "Backend: offline" line are removed from
+  the manager-facing header. Backend status and test mail routing are
+  only in this README and on the Admin tab.
+- A prefilled link (`?manager=...&month=...`) locks the Manager and
+  Review month pickers. Without a link they can be changed to preview
+  another manager. The confusing "Prefilled and locked" tag is gone.
+- Verified: `npm run build` in `client/` succeeds (1.20s), the built
+  bundle contains the Fazal data and the local save note, and the
+  backend still upserts (Sadia Khan 4.29, re-save all 5s, still 1 row).
+  Store reset to empty after the test.
+
 - Original Power App and original Power Automate Flows 1-4 are **not touched**.
 - No Azure, no Vercel, no paid service. Test first.
 - Test mail goes to `haya.saeed@xpertdigital.co` only first. Fazal mail goes
@@ -63,9 +99,11 @@ npm run dev:server
 npm run dev:client
 ```
 
-Open http://localhost:5173. Pick a manager at the top (default Balaji),
+Open http://localhost:5173. It opens for Fazal Ali Syed, December 2026
+by default. Pick a different manager at the top (default Fazal),
 pick the month (default December 2026), or open a prefilled link such as
-`http://localhost:5173/?manager=Fazal%20Ali%20Syed&month=2026-12`.
+`http://localhost:5173/?manager=Fazal%20Ali%20Syed&month=2026-12`, which
+locks the manager and month.
 The frontend proxies `/api` to the backend.
 
 ## How to test end to end (do this before showing it)
@@ -142,6 +180,7 @@ react-feedback-app/
   client/                 # React + Vite frontend
     package.json  vite.config.js  index.html
     src/App.jsx  src/main.jsx  src/index.css
+    src/data/assignments.js  # bundled assignments, form works offline
   server/                 # Node + Express backend
     package.json  server.js
     data/assignments.json # configurable source of truth, 9 managers, 30 rows
@@ -155,5 +194,11 @@ react-feedback-app/
 - No Power Automate connection (optional hook only, see `docs/FLOWS.md`).
 - No SharePoint, by Levi's instruction. Nothing in this project reads or
   writes SharePoint.
-- Hosting is local test only. Deploy later on GitHub Pages / official
-  website hosting, same code, endpoint changes, UI stays the same.
+- GitHub Pages hosts the frontend only
+  (https://hayasaeed992.github.io/react-feedback-app/). The form works
+  there without a backend, using the bundled assignments, and reviews
+  save locally in the browser. For the shared tracker, mail, Excel and
+  reports, run the Node backend (`npm run dev:server`) and open the
+  local frontend, or host the backend and point the frontend at it.
+  The same code works for official website hosting later, endpoint
+  changes, UI stays the same.
