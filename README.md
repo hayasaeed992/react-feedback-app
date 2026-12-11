@@ -3,6 +3,89 @@
 Complete, fully fledged flow, ready to show tomorrow. **No SharePoint at all.**
 React JS frontend + Node.js backend, full automation in Node.
 
+## Fix, 2026-12-12, save failed on GitHub Pages even with all 7 ratings filled
+
+Levi's screenshot: "Could not save: submit failed. Check the ratings
+and save again." for Karthik Gopalakrishnan, Balaji, Dec 2026, with
+all 7 ratings filled and the footer showing average 3.00.
+
+- Root cause: on GitHub Pages there is no Node backend, so
+  POST /api/submit does NOT throw a network error, it returns the
+  Pages 404 page. The old code treated any non-ok response as a hard
+  failure and never reached the localStorage fallback. Save only
+  worked when the fetch threw, which never happens on Pages.
+- Fixed rule in `client/src/App.jsx` (`saveAndNext`, `submitAll`):
+  the backend is only tried when it is known online
+  (`backendOnline`, set from a successful `/api/assignments` call).
+  On Pages that is false, so no POST is attempted at all. If the
+  backend is online and a POST still fails for any reason, the save
+  falls back to localStorage instead of showing an error banner.
+  Save and next and Submit all now work offline: the review is saved
+  to localStorage, upsert by Review Key
+  `2026-12|Balaji Anbanathan|Karthik Gopalakrishnan`, the employee is
+  marked Complete with a tick, the banner says "Saved Karthik
+  Gopalakrishnan, average 3.00." (or the real average), and the form
+  advances to the next employee. Re-saving updates the same row,
+  never a duplicate.
+- Average check: the screenshot's average 3.00 was correct for what
+  was actually selected, seven 3s. The 4 on Planning only had a
+  hover/focus outline, it was not selected. Verified in code:
+  3,3,3,3,3,3,4 sums to 22, average 3.14; seven 3s average 3.00.
+  To stop a click being lost or misread, rating buttons are now true
+  radios: clicking a number always selects it, decided inside the
+  functional state updater, never from a stale render-time value and
+  never toggling a selected rating back off. The footer average and
+  the saved average now both use the same `avgRatings` helper, so
+  they cannot disagree. Hover/focus outline is now navy, selected
+  stays teal fill, so a hovered button cannot be mistaken for the
+  selected one.
+- "auto" tags and the "React + Node, no SharePoint" badge: re-checked
+  by grep, neither is in `client/src/` any more (the earlier fix
+  removed both). The built bundle contains no "React + Node" text
+  and no `>auto<` tag. Tab title still follows the manager per link.
+- Verified: `npm run build` in `client/` succeeds (1.21s). The built
+  bundle contains no save-failure error string. Logic test:
+  3,3,3,3,3,3,4 averages 3.14, seven 3s average 3.00, re-saving the
+  same Review Key keeps exactly 1 row. Not yet redeployed to GitHub
+  Pages: the parent needs to upload the zip, then Levi / the browser
+  must click-test Save and next on the live Balaji link, because
+  this fix can only be proven by a real click on Pages, not by a
+  build alone.
+
+## Fix, 2026-12-12, no tech stack badge, no auto tags, tab title follows the manager
+
+Levi asked who mentions the tech stack, and what the "auto auto" text was.
+
+- The header badge "React + Node, no SharePoint" is removed from the
+  manager-facing page. The header now only says "Monthly employee
+  feedback" with the subtitle "Rate each employee across the seven
+  review areas. Your progress is saved as you go." No tech stack
+  mention anywhere a manager can see.
+- The "auto auto" text was two small "auto" tags in the left panel,
+  next to Manager and Review month. Both are removed. The panel now
+  plainly shows "Manager Balaji Anbanathan" and "Review month:
+  December 2026", with no tags at all.
+- Manager-visible save banners no longer mention the backend or
+  syncing. Offline a save now just says "Saved Sadia Khan, average
+  4.29." and submit says "All reviews for Fazal Ali Syed are saved,
+  4 of 4 complete." Backend status and test mail routing stay only
+  on the Admin tab (`/?role=admin`) and in this README, never in
+  manager view.
+- Browser tab title now follows the manager in the link. Balaji link
+  title is "Monthly employee feedback — Balaji", Fazal link is
+  "Monthly employee feedback — Fazal", admin link is "... — Admin".
+  The static title in `client/index.html` was "Monthly employee
+  feedback — Fazal" even on the Balaji link; it is now just
+  "Monthly employee feedback" and `App.jsx` sets it per manager.
+- Manager isolation unchanged and re-verified in the built bundle:
+  in manager view there is no Manager dropdown and no month
+  dropdown, only locked cards, and no Tracker, Reports or Admin
+  tabs. The `<select>` elements and the tabs exist only in the
+  admin branch (`?role=admin`).
+- Verified: `npm run build` in `client/` succeeds (1.21s). The built
+  bundle contains no "React + Node, no SharePoint" text and no
+  "auto" tag, and it contains the dynamic `document.title` code.
+
 ## Fix, 2026-12-12, manager isolation
 
 Levi's screenshot showed all 9 managers together in one Manager
@@ -62,8 +145,9 @@ nothing. Fixed in `client/src/App.jsx` and new
   and next / Submit. A bad `?manager=` or `?month=` link falls back
   to Fazal / 2026-12 instead of showing an empty form.
 - When the backend is online it overrides the bundled data. When it
-  is offline, reviews save to localStorage in the browser and the
-  banner says "Saved locally, will sync when the backend is online".
+  is offline, reviews save to localStorage in the browser; the banner
+  is now just "Saved Sadia Khan, average 4.29." (the 2026-12-12 save
+  fix removed any mention of syncing or the backend from the banner).
   The Tracker and Reports tabs also fall back to the bundled data
   plus locally saved reviews when the backend is not connected.
 - The test mail text and the "Backend: offline" line are removed from

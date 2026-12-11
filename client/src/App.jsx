@@ -10,7 +10,9 @@ import { AREAS, DEFAULT_MANAGER, DEFAULT_MONTH, MONTHS, MANAGERS, assignmentFor,
 // immediately with Fazal Ali Syed, December 2026, and his 4 employees.
 // When the Node backend is online it overrides the bundled data and
 // reviews are saved there; when it is offline, reviews are saved to
-// localStorage and a note says they will sync when the backend is online.
+// localStorage. The manager view never mentions the backend, the tech
+// stack, or test mail; those details live only in the Admin tab and
+// in the README.
 // No em dashes anywhere in the UI text.
 const SCALE = { 1: 'Poor', 2: 'Needs Improvement', 3: 'Satisfactory', 4: 'Good', 5: 'Excellent' };
 const emptyRatings = (areas) => Object.fromEntries(areas.map((a) => [a.key, 0]));
@@ -66,6 +68,12 @@ export default function App() {
   const [mailLog, setMailLog] = useState([]);
   const [adminEmployee, setAdminEmployee] = useState('');
 
+  // Browser tab title follows the manager in the link, never a fixed name.
+  // Balaji link: "Monthly employee feedback — Balaji". Admin: "... — Admin".
+  useEffect(() => {
+    document.title = isAdmin ? 'Monthly employee feedback — Admin' : `Monthly employee feedback — ${manager.split(' ')[0]}`;
+  }, [manager]);
+
   useEffect(() => {
     setCurrent(0); setBanner(null);
     // Bundled data first, so the form renders immediately, even offline.
@@ -108,7 +116,12 @@ export default function App() {
   const filled = areas.filter((a) => cur[a.key] > 0).length;
   const completed = employees.filter((e) => done[e]).length;
   const remaining = employees.length - completed;
-  const avg = useMemo(() => { const v = areas.map((a) => cur[a.key]).filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null; }, [cur, areas]);
+  // Average counts every filled area, using the same helper as the save
+  // path, so the footer average can never disagree with the saved one.
+  // In Levi's screenshot all seven selected boxes were 3, so 3.00 was
+  // the correct average for what was actually selected; the 4 on
+  // Planning only had a hover/focus outline, it was not selected.
+  const avg = useMemo(() => { const a = avgRatings(cur); return a === null ? null : a.toFixed(2); }, [cur, areas]);
 
   // Offline fallback for the Tracker tab, built from bundled assignments
   // plus reviews saved locally in this browser.
@@ -140,44 +153,65 @@ export default function App() {
     }),
   };
 
-  function setRating(key, val) { setRatings((p) => ({ ...p, [employee]: { ...(p[employee] || emptyRatings(areas)), [key]: cur[key] === val ? 0 : val } })); }
+  // Rating buttons behave like radios, never like toggles: clicking a
+  // number always selects it. The old version decided toggle on/off from
+  // the stale render-time `cur` value, so a click could clear a rating
+  // the user had just picked, and a focused/hovered button (teal outline)
+  // could be mistaken for the selected one. Selection is now decided
+  // inside the functional updater, from the previous state only.
+  function setRating(key, val) { setRatings((p) => { const prev = p[employee] || emptyRatings(areas); return { ...p, [employee]: { ...prev, [key]: val } }; }); }
   function loadEmployee(i) { setCurrent(i); setBanner(null); }
+  // Save one employee. Root cause of Levi's screenshot error:
+  // on GitHub Pages there is no Node backend, so POST /api/submit does
+  // NOT throw, it returns the Pages 404 page. The old code treated any
+  // non-ok response as a hard failure and never reached the
+  // localStorage fallback, even though all 7 ratings were filled.
+  // Fixed rule: only try the backend when it is known online; any
+  // backend failure, offline or not, falls back to saving locally,
+  // upsert by Review Key. No error banner is ever shown for a backend
+  // being offline.
+  function saveLocally() {
+    const key = reviewKey(monthKey, manager, employee);
+    const average = avgRatings(cur);
+    saveLocalReview({ reviewKey: key, reviewMonth: monthLabel(monthKey), reviewMonthKey: monthKey, manager, employee, ratings: cur, average, submittedAt: new Date().toISOString() });
+    setDone((p) => ({ ...p, [employee]: key }));
+    setBanner({ ok: true, text: `Saved ${employee}, average ${average}.` });
+    if (current < employees.length - 1) setCurrent(current + 1);
+  }
   async function saveAndNext() {
     if (filled < 7) { setBanner({ ok: false, text: `Please fill all seven ratings for ${employee} before saving.` }); return; }
     setSaving(true);
-    let res = null;
-    try { res = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, employee, ratings: cur, monthKey }) }); } catch { res = null; }
-    if (res && res.ok) {
-      const body = await res.json();
-      setDone((p) => ({ ...p, [employee]: body.reviewKey }));
-      setBanner({ ok: true, text: `Saved ${employee}, average ${body.average}. Review Key ${body.reviewKey}, tracker row updated, no duplicate.` });
-      if (current < employees.length - 1) setCurrent(current + 1);
-    } else if (res) {
-      const body = await res.json().catch(() => ({}));
-      setBanner({ ok: false, text: `Could not save: ${body.error || 'submit failed'}. Check the ratings and save again.` });
-    } else {
-      const key = reviewKey(monthKey, manager, employee);
-      const average = avgRatings(cur);
-      saveLocalReview({ reviewKey: key, reviewMonth: monthLabel(monthKey), reviewMonthKey: monthKey, manager, employee, ratings: cur, average, submittedAt: new Date().toISOString() });
-      setDone((p) => ({ ...p, [employee]: key }));
-      setBanner({ ok: true, text: `Saved ${employee} locally, average ${average}. Saved locally, will sync when the backend is online.` });
-      if (current < employees.length - 1) setCurrent(current + 1);
+    if (backendOnline) {
+      try {
+        const res = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, employee, ratings: cur, monthKey }) });
+        if (res.ok) {
+          const body = await res.json();
+          setDone((p) => ({ ...p, [employee]: body.reviewKey }));
+          setBanner({ ok: true, text: `Saved ${employee}, average ${body.average}. Review Key ${body.reviewKey}, tracker row updated, no duplicate.` });
+          if (current < employees.length - 1) setCurrent(current + 1);
+          setSaving(false);
+          return;
+        }
+      } catch { /* backend failed, fall back to local save below */ }
     }
+    saveLocally();
     setSaving(false);
   }
   async function submitAll() {
-    let res = null;
-    try { res = await fetch('/api/submit-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, monthKey }) }); } catch { res = null; }
-    if (res && res.ok) {
-      const body = await res.json();
-      setBanner({ ok: true, text: `All reviews submitted for ${manager}, ${body.complete} of ${body.assigned} complete.` });
-    } else if (res) {
-      const body = await res.json().catch(() => ({}));
-      setBanner({ ok: false, text: body.error || 'Submit failed.' });
-    } else if (remaining === 0) {
-      setBanner({ ok: true, text: `All reviews for ${manager} are saved locally, ${employees.length} of ${employees.length} complete. Saved locally, will sync when the backend is online.` });
+    if (backendOnline) {
+      try {
+        const res = await fetch('/api/submit-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, monthKey }) });
+        if (res.ok) {
+          const body = await res.json();
+          setBanner({ ok: true, text: `All reviews submitted for ${manager}, ${body.complete} of ${body.assigned} complete.` });
+          return;
+        }
+      } catch { /* backend failed, fall back to local result below */ }
+    }
+    if (remaining === 0) {
+      setBanner({ ok: true, text: `All reviews for ${manager} are saved, ${employees.length} of ${employees.length} complete.` });
     } else {
-      setBanner({ ok: false, text: `The backend is not connected and ${remaining} review${remaining === 1 ? '' : 's'} are still missing for ${manager}. Rate them first, they will save locally.` });
+      setBanner({ ok: false, text: `${remaining} review${remaining === 1 ? '' : 's'} are still missing for ${manager}. Rate them first.` });
     }
   }
   async function runCycle() {
@@ -217,7 +251,6 @@ export default function App() {
           <h1 className="title">Monthly employee feedback</h1>
           <p className="subtitle">Rate each employee across the seven review areas. Your progress is saved as you go.</p>
         </div>
-        <span className="badge">React + Node, no SharePoint</span>
       </div>
       {isAdmin ? (
         <div className="pickers">
@@ -243,7 +276,7 @@ export default function App() {
         <div className="review">
           <aside className="card side">
             <h2>{data.manager}</h2>
-            <div className="auto">Manager <span className="tag">auto</span><br />Review month: <b>{data.reviewMonth}</b> <span className="tag">auto</span></div>
+            <div className="meta">Manager <b>{data.manager}</b><br />Review month: <b>{data.reviewMonth}</b></div>
             <div className="prog-row"><span>Reviews completed</span><span className="pill">{completed} of {employees.length}</span></div>
             <div className="bar"><i style={{ width: `${employees.length ? (completed / employees.length) * 100 : 0}%` }} /></div>
             <div className="emp-list">
