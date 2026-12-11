@@ -17,9 +17,16 @@ const emptyRatings = (areas) => Object.fromEntries(areas.map((a) => [a.key, 0]))
 const params = new URLSearchParams(window.location.search);
 const paramManager = params.get('manager');
 const paramMonth = params.get('month');
-const initialManager = MANAGERS.some((m) => m.name === paramManager) ? paramManager : DEFAULT_MANAGER;
-const initialMonth = MONTHS.includes(paramMonth) ? paramMonth : DEFAULT_MONTH;
-const locked = Boolean(paramManager || paramMonth);
+const paramRole = params.get('role');
+// Manager isolation: only an explicit admin link sees all managers and
+// the Tracker, Reports and Admin tabs. Every other view is locked to
+// exactly one manager, so a mail link can never show the other managers.
+const isAdmin = paramRole === 'admin';
+const hasManagerParam = MANAGERS.some((m) => m.name === paramManager);
+const hasMonthParam = MONTHS.includes(paramMonth);
+const initialManager = hasManagerParam ? paramManager : DEFAULT_MANAGER;
+const initialMonth = hasMonthParam ? paramMonth : DEFAULT_MONTH;
+const isManagerLink = hasManagerParam;
 const LOCAL_KEY = 'feedback-local-reviews-v1';
 
 function loadLocalReviews() {
@@ -37,7 +44,12 @@ function avgRatings(ratings) {
 }
 
 export default function App() {
-  const [managers, setManagers] = useState(() => managersForMonth(initialMonth).map((m) => ({ name: m.name, count: m.employees.length, employees: m.employees, sib: Boolean(m.sib) })));
+  // In manager view this list holds exactly one manager, the locked one.
+  // The full list is only loaded in admin view, see the effect below.
+  const [managers, setManagers] = useState(() => {
+    const one = managersForMonth(initialMonth).find((m) => m.name === initialManager);
+    return one ? [{ name: one.name, count: one.employees.length, employees: one.employees, sib: Boolean(one.sib) }] : [];
+  });
   const [manager, setManager] = useState(initialManager);
   const [monthKey, setMonthKey] = useState(initialMonth);
   const [data, setData] = useState(() => assignmentFor(initialManager, initialMonth));
@@ -59,7 +71,14 @@ export default function App() {
     // Bundled data first, so the form renders immediately, even offline.
     const bundled = assignmentFor(manager, monthKey);
     setData(bundled);
-    setManagers(managersForMonth(monthKey).map((m) => ({ name: m.name, count: m.employees.length, employees: m.employees, sib: Boolean(m.sib) })));
+    // Manager view never loads the other managers, even from the backend.
+    // Admin view loads the full list so CSM can preview any manager.
+    if (isAdmin) {
+      setManagers(managersForMonth(monthKey).map((m) => ({ name: m.name, count: m.employees.length, employees: m.employees, sib: Boolean(m.sib) })));
+    } else {
+      const one = managersForMonth(monthKey).find((m) => m.name === manager);
+      setManagers(one ? [{ name: one.name, count: one.employees.length, employees: one.employees, sib: Boolean(one.sib) }] : []);
+    }
     const local = loadLocalReviews().filter((r) => r.manager === manager && r.reviewMonthKey === monthKey);
     const localDone = {}, localRatings = {};
     local.forEach((row) => { localDone[row.employee] = row.reviewKey; localRatings[row.employee] = row.ratings; });
@@ -69,7 +88,7 @@ export default function App() {
       .then((r) => { if (!r.ok) throw new Error('backend error'); return r.json(); })
       .then((d) => { setData(d); setBackendOnline(true); })
       .catch(() => setBackendOnline(false));
-    fetch('/api/managers').then((r) => r.json()).then((list) => { if (Array.isArray(list) && list.length) setManagers(list); }).catch(() => {});
+    fetch('/api/managers').then((r) => r.json()).then((list) => { if (isAdmin && Array.isArray(list) && list.length) setManagers(list); }).catch(() => {});
     fetch(`/api/reviews?manager=${encodeURIComponent(manager)}&month=${monthKey}`).then((r) => r.json()).then((rows) => {
       if (!Array.isArray(rows)) return;
       const d = { ...localDone }, rt = { ...localRatings };
@@ -200,14 +219,24 @@ export default function App() {
         </div>
         <span className="badge">React + Node, no SharePoint</span>
       </div>
-      <div className="pickers">
-        <label>Manager <select value={manager} disabled={locked} onChange={(e) => setManager(e.target.value)}>{managers.map((m) => <option key={m.name} value={m.name}>{m.name} ({m.count})</option>)}</select></label>
-        <label>Review month <select value={monthKey} disabled={locked} onChange={(e) => setMonthKey(e.target.value)}>{MONTHS.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
-        {locked && <span className="tag">Prefilled link, locked</span>}
-      </div>
-      <div className="tabs">
-        {['review', 'tracker', 'reports', 'admin'].map((t) => <button key={t} type="button" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'review' ? 'Review form' : t === 'tracker' ? 'Tracker' : t === 'reports' ? 'Reports' : 'Admin'}</button>)}
-      </div>
+      {isAdmin ? (
+        <div className="pickers">
+          <label>Manager <select value={manager} onChange={(e) => setManager(e.target.value)}>{managers.map((m) => <option key={m.name} value={m.name}>{m.name} ({m.count})</option>)}</select></label>
+          <label>Review month <select value={monthKey} onChange={(e) => setMonthKey(e.target.value)}>{MONTHS.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
+          <span className="tag">Admin view, all managers</span>
+        </div>
+      ) : (
+        <div className="pickers">
+          <span className="locked-card">Manager <b>{manager}</b> ({employees.length} assigned)</span>
+          <span className="locked-card">Review month <b>{monthLabel(monthKey)}</b></span>
+          {isManagerLink ? <span className="tag">Prefilled link, locked</span> : <span className="tag">Locked to one manager</span>}
+        </div>
+      )}
+      {isAdmin && (
+        <div className="tabs">
+          {['review', 'tracker', 'reports', 'admin'].map((t) => <button key={t} type="button" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'review' ? 'Review form' : t === 'tracker' ? 'Tracker' : t === 'reports' ? 'Reports' : 'Admin'}</button>)}
+        </div>
+      )}
       {banner && <div className={`banner ${banner.ok ? 'ok' : 'err'}`} role="status">{banner.text}</div>}
 
       {tab === 'review' && (
@@ -256,7 +285,7 @@ export default function App() {
         </div>
       )}
 
-      {tab === 'tracker' && (
+      {isAdmin && tab === 'tracker' && (
         <div className="card panel">
           <h2>Tracker, {shownTracker.month}</h2>
           <p>{shownTracker.total} rows, {shownTracker.complete} complete, {shownTracker.pending} pending. One row per employee per month, Review Key blocks duplicates.{!backendOnline && ' Showing the form data from this browser, start the backend for the shared tracker.'}</p>
@@ -276,7 +305,7 @@ export default function App() {
         </div>
       )}
 
-      {tab === 'reports' && (
+      {isAdmin && tab === 'reports' && (
         <div className="card panel">
           <h2>Reports, {shownReport.month}</h2>
           <p>Completed {shownReport.completed || 0}, team average {shownReport.teamAverage ?? 'not yet rated'}.{!backendOnline && ' Showing reviews saved in this browser, start the backend for the shared report.'}</p>
@@ -296,7 +325,7 @@ export default function App() {
         </div>
       )}
 
-      {tab === 'admin' && (
+      {isAdmin && tab === 'admin' && (
         <div className="card panel">
           <h2>Admin, assignments</h2>
           <p>Assignments live in server/data/assignments.json, a simple table. A non-technical person adds or removes a row there, or uses this form. No code change. Example: 2 new people to Balaji and 2 to Archana, add 4 rows, the next monthly cycle picks them up.</p>

@@ -3,6 +3,44 @@
 Complete, fully fledged flow, ready to show tomorrow. **No SharePoint at all.**
 React JS frontend + Node.js backend, full automation in Node.
 
+## Fix, 2026-12-12, manager isolation
+
+Levi's screenshot showed all 9 managers together in one Manager
+dropdown, with Wasfi selected. That is wrong. A mail link for one
+manager must show only that manager.
+
+- A prefilled manager link locks to exactly one manager. There is no
+  Manager dropdown at all in manager view, only a locked card, for
+  example "Manager Balaji Anbanathan (11 assigned)" and "Review month
+  December 2026", with the tag "Prefilled link, locked". The month is
+  locked the same way. There is no way to switch to another manager
+  from that link, and the other managers names are not shown.
+- Manager view shows only the Review form. No Tracker, no Reports,
+  no Admin tabs. Those tabs only exist in admin view.
+- Admin / CSM view is a separate link, `/?role=admin`. Only there can
+  CSM see all managers in a dropdown, switch manager and month, and
+  open Tracker, Reports and Admin.
+- With no link at all the page opens for testing only, locked to
+  Fazal Ali Syed, December 2026, with his 4 employees, no dropdown,
+  no admin tabs. That default is for testing, never for a manager
+  mail link.
+
+Manager mail link examples, December 2026, replace the base URL with
+the deployed link:
+
+- Balaji: `/?manager=Balaji%20Anbanathan&month=2026-12` shows only
+  Balaji Anbanathan and his 11 employees.
+- Fazal: `/?manager=Fazal%20Ali%20Syed&month=2026-12` shows only
+  Fazal Ali Syed and his 4 employees.
+- Admin: `/?role=admin` shows all 9 managers and all tabs, CSM only.
+
+The lock is in `client/src/App.jsx`: `isAdmin` is true only when
+`?role=admin` is in the URL. In manager view the managers list holds
+exactly one manager, the backend manager list is not loaded, and the
+Tracker, Reports and Admin panels are not rendered. A bad
+`?manager=` value falls back to Fazal, still locked to one manager.
+Verified: `npm run build` in `client/` succeeds (1.31s).
+
 ## Fix, 2026-12-12, the deployed GitHub Pages page was blank
 
 Levi's screenshot showed an empty Manager dropdown, Review month
@@ -99,17 +137,22 @@ npm run dev:server
 npm run dev:client
 ```
 
-Open http://localhost:5173. It opens for Fazal Ali Syed, December 2026
-by default. Pick a different manager at the top (default Fazal),
-pick the month (default December 2026), or open a prefilled link such as
-`http://localhost:5173/?manager=Fazal%20Ali%20Syed&month=2026-12`, which
-locks the manager and month.
+Open http://localhost:5173. It opens locked to Fazal Ali Syed,
+December 2026 by default, for testing. To preview another manager
+or open Tracker, Reports and Admin, use the admin link
+`http://localhost:5173/?role=admin`. A manager mail link is
+`http://localhost:5173/?manager=Balaji%20Anbanathan&month=2026-12`
+for Balaji, or `?manager=Fazal%20Ali%20Syed&month=2026-12` for
+Fazal, each locked to that one manager only.
 The frontend proxies `/api` to the backend.
 
 ## How to test end to end (do this before showing it)
 
 1. Start backend and frontend as above. Frontend loads, HTTP 200.
-2. Tracker tab, click "Run monthly cycle". For December 2026 it creates
+   Steps 2, 5, 6, 7 and 9 below need the admin link
+   (`http://localhost:5173/?role=admin`), because Tracker, Reports
+   and Admin are admin only and are not shown on a manager link.
+2. Admin link, `http://localhost:5173/?role=admin`, Tracker tab, click "Run monthly cycle". For December 2026 it creates
    25 Pending tracker rows (Deepak SIB skipped, quarterly only) and logs
    8 mails, all to Haya in test mode, nothing actually sent (no SMTP set).
    Run it again, it creates 0 new rows, 25 skipped, duplicates blocked.
@@ -129,7 +172,7 @@ The frontend proxies `/api` to the backend.
    Trend is real data only, months with no reviews show no data yet.
 8. Reminders: click "Test reminder, day 1" (or 5, or 10), it logs mails
    only to managers with a Pending review. Day 11 sends nothing.
-9. Admin tab: add an employee to a manager, or remove one, no code change.
+9. Admin link, Admin tab: add an employee to a manager, or remove one, no code change.
    Verified: adding 2 test people (Balaji +1, Archana +1) took the total
    from 30 to 32, removing them took it back to 30.
 
