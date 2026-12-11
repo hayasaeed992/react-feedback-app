@@ -1,0 +1,220 @@
+import React, { useEffect, useMemo, useState } from 'react';
+
+// Monthly Employee Feedback, full phase, React frontend.
+// UI is the same as the mockup on the Review tab: header, Manager + Review
+// Month cards (prefilled and locked), left "Your assigned employees", right
+// rating panel, square 1-5 boxes, Previous / Save and next / Submit all.
+// No SharePoint. All data comes from the Node backend (/api/assignments etc).
+// No em dashes anywhere in the UI text.
+const SCALE = { 1: 'Poor', 2: 'Needs Improvement', 3: 'Satisfactory', 4: 'Good', 5: 'Excellent' };
+const emptyRatings = (areas) => Object.fromEntries(areas.map((a) => [a.key, 0]));
+const params = new URLSearchParams(window.location.search);
+
+export default function App() {
+  const [managers, setManagers] = useState([]);
+  const [manager, setManager] = useState(params.get('manager') || 'Balaji Anbanathan');
+  const [monthKey, setMonthKey] = useState(params.get('month') || '2026-12');
+  const [data, setData] = useState(null);
+  const [backend, setBackend] = useState('checking');
+  const [tab, setTab] = useState('review');
+  const [current, setCurrent] = useState(0);
+  const [ratings, setRatings] = useState({});
+  const [done, setDone] = useState({});
+  const [banner, setBanner] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [tracker, setTracker] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [report, setReport] = useState(null);
+  const [mailLog, setMailLog] = useState([]);
+  const [adminEmployee, setAdminEmployee] = useState('');
+
+  useEffect(() => { fetch('/api/managers').then((r) => r.json()).then(setManagers).catch(() => {}); }, []);
+  useEffect(() => {
+    setCurrent(0); setRatings({}); setDone({}); setBanner(null);
+    fetch(`/api/assignments?manager=${encodeURIComponent(manager)}&month=${monthKey}`)
+      .then((r) => r.json()).then((d) => { setData(d); setBackend('connected'); })
+      .catch(() => setBackend('offline, showing saved data only'));
+    fetch(`/api/reviews?manager=${encodeURIComponent(manager)}&month=${monthKey}`).then((r) => r.json()).then((rows) => {
+      const d = {}, rt = {}; rows.forEach((row) => { d[row.employee] = row.reviewKey; rt[row.employee] = row.ratings; }); setDone(d); setRatings(rt);
+    }).catch(() => {});
+    fetch(`/api/tracker?month=${monthKey}`).then((r) => r.json()).then(setTracker).catch(() => {});
+    fetch(`/api/manager-summary?month=${monthKey}`).then((r) => r.json()).then(setSummary).catch(() => {});
+    fetch(`/api/report?month=${monthKey}`).then((r) => r.json()).then(setReport).catch(() => {});
+    fetch('/api/mail-log').then((r) => r.json()).then(setMailLog).catch(() => {});
+  }, [manager, monthKey]);
+
+  const areas = data?.areas || [];
+  const employees = data?.employees || [];
+  const employee = employees[current];
+  const cur = (employee && ratings[employee]) || emptyRatings(areas);
+  const filled = areas.filter((a) => cur[a.key] > 0).length;
+  const completed = employees.filter((e) => done[e]).length;
+  const remaining = employees.length - completed;
+  const avg = useMemo(() => { const v = areas.map((a) => cur[a.key]).filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null; }, [cur, areas]);
+
+  function setRating(key, val) { setRatings((p) => ({ ...p, [employee]: { ...(p[employee] || emptyRatings(areas)), [key]: cur[key] === val ? 0 : val } })); }
+  function loadEmployee(i) { setCurrent(i); setBanner(null); }
+  async function saveAndNext() {
+    if (filled < 7) { setBanner({ ok: false, text: `Please fill all seven ratings for ${employee} before saving.` }); return; }
+    setSaving(true);
+    try {
+      const res = await fetch('/api/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, employee, ratings: cur, monthKey }) });
+      const body = await res.json(); if (!res.ok) throw new Error(body.error || 'submit failed');
+      setDone((p) => ({ ...p, [employee]: body.reviewKey }));
+      setBanner({ ok: true, text: `Saved ${employee}, average ${body.average}. Review Key ${body.reviewKey}, tracker row updated, no duplicate.` });
+      if (current < employees.length - 1) setCurrent(current + 1);
+    } catch (e) { setBanner({ ok: false, text: `Could not save: ${e.message}. Start the backend (see README) and save again.` }); }
+    finally { setSaving(false); }
+  }
+  async function submitAll() {
+    const res = await fetch('/api/submit-all', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manager, monthKey }) });
+    const body = await res.json();
+    setBanner(body.ok ? { ok: true, text: `All reviews submitted for ${manager}, ${body.complete} of ${body.assigned} complete.` } : { ok: false, text: body.error || 'Submit failed.' });
+  }
+  async function runCycle() {
+    setBanner(null);
+    const res = await fetch('/api/cycle/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ monthKey, sendEmails: true }) });
+    const body = await res.json();
+    setBanner({ ok: res.ok, text: `Monthly cycle for ${body.month || monthKey}: ${body.created} tracker rows created, ${body.skipped} already existed, ${body.emailsLogged || 0} mails logged, ${body.emailsSent || 0} sent. Test mode only, mail to Haya first.` });
+    fetch('/api/mail-log').then((r) => r.json()).then(setMailLog).catch(() => {});
+    fetch(`/api/tracker?month=${monthKey}`).then((r) => r.json()).then(setTracker).catch(() => {});
+  }
+  async function runReminders(day) {
+    const date = `${monthKey}-${String(day).padStart(2, '0')}`;
+    const res = await fetch('/api/cycle/reminders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date }) });
+    const body = await res.json();
+    setBanner({ ok: true, text: body.reason || `Reminders for ${date}: ${body.logged || 0} logged, ${body.sent || 0} sent, only managers with a pending review.` });
+  }
+  async function adminChange(action) {
+    if (!adminEmployee.trim()) return;
+    const res = await fetch('/api/admin/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, manager, employee: adminEmployee.trim() }) });
+    const body = await res.json();
+    setBanner(body.ok ? { ok: true, text: `${action === 'add' ? 'Added' : 'Removed'} ${adminEmployee.trim()} ${action === 'add' ? 'to' : 'from'} ${manager}. Total assignments now ${body.totalAssignments}.` } : { ok: false, text: body.error || 'Admin change failed.' });
+    setAdminEmployee('');
+    fetch('/api/managers').then((r) => r.json()).then(setManagers).catch(() => {});
+    fetch(`/api/assignments?manager=${encodeURIComponent(manager)}&month=${monthKey}`).then((r) => r.json()).then(setData).catch(() => {});
+  }
+
+  return (
+    <div className="wrap">
+      <div className="topbar">
+        <div>
+          <h1 className="title">Monthly employee feedback</h1>
+          <p className="subtitle">Rate each employee across the seven review areas. Your progress is saved as you go.</p>
+        </div>
+        <span className="badge">React + Node, no SharePoint</span>
+      </div>
+      <p className="backend-note">Backend: {backend} &middot; Test mail to haya.saeed@xpertdigital.co only first, Fazal to Sadia only after a passed test, never to a real manager until Levi approves.</p>
+      <div className="pickers">
+        <label>Manager <select value={manager} onChange={(e) => setManager(e.target.value)}>{managers.map((m) => <option key={m.name} value={m.name}>{m.name} ({m.count})</option>)}</select></label>
+        <label>Review month <select value={monthKey} onChange={(e) => setMonthKey(e.target.value)}>{['2026-11', '2026-12', '2027-01', '2027-04'].map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+        <span className="tag">Prefilled and locked</span>
+      </div>
+      <div className="tabs">
+        {['review', 'tracker', 'reports', 'admin'].map((t) => <button key={t} type="button" className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'review' ? 'Review form' : t === 'tracker' ? 'Tracker' : t === 'reports' ? 'Reports' : 'Admin'}</button>)}
+      </div>
+      {banner && <div className={`banner ${banner.ok ? 'ok' : 'err'}`} role="status">{banner.text}</div>}
+
+      {tab === 'review' && data && (
+        <div className="review">
+          <aside className="card side">
+            <h2>{data.manager}</h2>
+            <div className="auto">Manager <span className="tag">auto</span><br />Review month: <b>{data.reviewMonth}</b> <span className="tag">auto</span></div>
+            <div className="prog-row"><span>Reviews completed</span><span className="pill">{completed} of {employees.length}</span></div>
+            <div className="bar"><i style={{ width: `${employees.length ? (completed / employees.length) * 100 : 0}%` }} /></div>
+            <div className="emp-list">
+              {employees.map((name, i) => (
+                <button key={name} type="button" className={`emp-btn${i === current ? ' on' : ''}${done[name] ? ' done' : ''}`} onClick={() => loadEmployee(i)}>
+                  <span className="dot">{done[name] ? '✓' : ''}</span><span>{name}</span><span className="avg">{done[name] ? 'Complete' : 'Pending'}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+          <div className="card main">
+            <div className="main-head">
+              <div className="head-row">
+                <div><h2 className="emp-name">{employee || 'Select an employee'}</h2><div className="period">Review period: {data.reviewMonth} &middot; Manager: {data.manager}</div></div>
+                <span className="pill">Employee {employees.length ? current + 1 : 0} of {employees.length}</span>
+              </div>
+              <div className="scale">{Object.entries(SCALE).map(([n, label]) => (<span key={n}><b>{n}</b>{label}</span>))}</div>
+            </div>
+            <div className="rows">
+              {areas.map((a) => (
+                <div className="row" key={a.key}>
+                  <div><h3>{a.label}</h3><p>{a.description}</p></div>
+                  <div className="seg" role="group" aria-label={`${a.label} rating`}>
+                    {[1, 2, 3, 4, 5].map((v) => (<button key={v} type="button" className={cur[a.key] === v ? 'on' : ''} aria-pressed={cur[a.key] === v} onClick={() => setRating(a.key, v)}>{v}</button>))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="foot">
+              <button type="button" className="btn" disabled={current === 0} onClick={() => loadEmployee(current - 1)}>Previous</button>
+              <span className="foot-note">{filled === 7 ? `All seven ratings filled, average ${avg}` : 'All seven ratings are required'}</span>
+              <button type="button" className="btn primary" disabled={saving || !employee} onClick={saveAndNext}>{saving ? 'Saving…' : current === employees.length - 1 ? 'Save' : 'Save and next'}</button>
+            </div>
+            <div className="foot" style={{ borderTop: 'none', paddingTop: 0 }}>
+              <span className="foot-note" style={{ textAlign: 'left' }}>{remaining === 0 ? 'All reviews complete, ready to submit' : `${remaining} employee review${remaining === 1 ? '' : 's'} remaining`}</span>
+              <button type="button" className="btn navy" disabled={remaining !== 0} onClick={submitAll}>Submit all reviews</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'tracker' && (
+        <div className="card panel">
+          <h2>Tracker, {tracker?.month || monthKey}</h2>
+          <p>{tracker?.total || 0} rows, {tracker?.complete || 0} complete, {tracker?.pending || 0} pending. One row per employee per month, Review Key blocks duplicates.</p>
+          <div className="actions"><button type="button" className="btn primary" onClick={runCycle}>Run monthly cycle (create rows + email managers)</button>
+          <button type="button" className="btn" onClick={() => runReminders(1)}>Test reminder, day 1</button>
+          <button type="button" className="btn" onClick={() => runReminders(5)}>Test reminder, day 5</button>
+          <button type="button" className="btn" onClick={() => runReminders(10)}>Test reminder, day 10</button>
+          <a className="btn" href={`/api/export/excel?month=${monthKey}`}>Download Excel</a>
+          <a className="btn" href={`/api/export/csv?month=${monthKey}`}>Download CSV</a></div>
+          <table className="tbl"><thead><tr><th>Employee</th><th>Manager</th><th>Status</th><th>Average</th><th>Review Key</th></tr></thead><tbody>
+            {(tracker?.rows || []).map((r) => <tr key={r.reviewKey}><td>{r.employee}</td><td>{r.manager}</td><td>{r.status}</td><td>{r.average ?? ''}</td><td>{r.reviewKey}</td></tr>)}
+          </tbody></table>
+          <h3>Mail log (test mode, logged even when no SMTP is set)</h3>
+          <table className="tbl"><thead><tr><th>Kind</th><th>Manager</th><th>To</th><th>Subject</th><th>Sent</th></tr></thead><tbody>
+            {mailLog.slice(-20).map((m, i) => <tr key={i}><td>{m.kind}</td><td>{m.manager}</td><td>{m.to}</td><td>{m.subject}</td><td>{m.sent ? 'Yes' : 'Logged only'}</td></tr>)}
+          </tbody></table>
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="card panel">
+          <h2>Reports, {report?.month || monthKey}</h2>
+          <p>Completed {report?.completed || 0}, team average {report?.teamAverage ?? 'not yet rated'}.</p>
+          <h3>Average by area</h3>
+          <table className="tbl"><thead><tr><th>Area</th><th>Average</th></tr></thead><tbody>
+            {areas.map((a) => <tr key={a.key}><td>{a.label}</td><td>{report?.byArea?.[a.key] ?? 'not yet rated'}</td></tr>)}
+          </tbody></table>
+          <h3>Manager summary</h3>
+          <table className="tbl"><thead><tr><th>Manager</th><th>Assigned</th><th>Complete</th><th>Pending</th><th>Status</th></tr></thead><tbody>
+            {(summary?.managers || []).map((s) => <tr key={s.manager}><td>{s.manager}</td><td>{s.assigned}</td><td>{s.complete}</td><td>{s.pending}</td><td>{s.status}</td></tr>)}
+          </tbody></table>
+          <h3>Month on month trend</h3>
+          <table className="tbl"><thead><tr><th>Month</th><th>Completed</th><th>Team average</th></tr></thead><tbody>
+            {(report?.trend || []).map((t) => <tr key={t.month}><td>{t.label}</td><td>{t.completed}</td><td>{t.teamAverage ?? 'no data yet'}</td></tr>)}
+          </tbody></table>
+          <p>Trend is real data only. Months with no submitted reviews show no data yet, never a guessed number. SIB Deepak Chougule is quarterly only, Jan, Apr, Jul, Oct.</p>
+        </div>
+      )}
+
+      {tab === 'admin' && (
+        <div className="card panel">
+          <h2>Admin, assignments</h2>
+          <p>Assignments live in server/data/assignments.json, a simple table. A non-technical person adds or removes a row there, or uses this form. No code change. Example: 2 new people to Balaji and 2 to Archana, add 4 rows, the next monthly cycle picks them up.</p>
+          <p>Current manager: <b>{manager}</b>, {employees.length} employees.</p>
+          <div className="actions"><input value={adminEmployee} onChange={(e) => setAdminEmployee(e.target.value)} placeholder="Full employee name" />
+          <button type="button" className="btn primary" onClick={() => adminChange('add')}>Add to {manager}</button>
+          <button type="button" className="btn" onClick={() => adminChange('remove')}>Remove from {manager}</button></div>
+          <h3>All managers, {managers.reduce((a, m) => a + m.count, 0)} assignments</h3>
+          <table className="tbl"><thead><tr><th>Manager</th><th>Employees</th></tr></thead><tbody>
+            {managers.map((m) => <tr key={m.name}><td>{m.name}{m.sib ? ' (SIB, quarterly)' : ''}</td><td>{m.employees.join(', ')}</td></tr>)}
+          </tbody></table>
+        </div>
+      )}
+    </div>
+  );
+}
