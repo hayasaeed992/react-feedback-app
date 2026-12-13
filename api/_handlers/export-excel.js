@@ -6,8 +6,9 @@ module.exports = async (req, res) => {
   if (!L.requireAdmin(req, res)) return;
   if (!(await L.requireDb(res))) return;
   const q = L.queryOf(req);
+  const allMonths = q.month === 'all';
   const monthKey = L.validMonth(q.month) ? q.month : L.DEFAULT_MONTH;
-  const reviews = await L.loadReviews(monthKey);
+  const reviews = await L.loadReviews(allMonths ? null : monthKey);
   const wb = new ExcelJS.Workbook(); wb.creator = 'Monthly Employee Feedback';
   const ws = wb.addWorksheet('Reviews');
   ws.columns = [{ header: 'Review Month', key: 'reviewMonth', width: 16 }, { header: 'Manager', key: 'manager', width: 22 },

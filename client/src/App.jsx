@@ -337,7 +337,7 @@ function AdminApp() {
           <h2>Tracker, {shownTracker.month}</h2>
           <p>{shownTracker.complete} of {shownTracker.total} complete, {shownTracker.pending} pending.</p>
           <div className="actions">
-            <a className="btn primary" href={`/api/export/excel?month=${monthKey}`}>Download Excel</a>
+            <a className="btn primary" href={`/api/export/excel?month=${monthKey}`}>Download Excel</a> <a className="btn" href="/api/export/excel?month=all">Download all months</a>
           </div>
           <table className="tbl"><thead><tr>
             <th>Manager</th><th>Reviews</th><th>Complete</th><th>Pending</th><th>Status</th><th>Email</th><th></th>
@@ -379,7 +379,7 @@ function AdminApp() {
           <h2>Reports, {shownReport.month}</h2>
           <p>Completed {shownReport.completed || 0}, team average {shownReport.teamAverage ?? 'not yet rated'}.</p>
           <div className="actions">
-            <a className="btn primary" href={`/api/export/excel?month=${monthKey}`}>Download Excel</a>
+            <a className="btn primary" href={`/api/export/excel?month=${monthKey}`}>Download Excel</a> <a className="btn" href="/api/export/excel?month=all">Download all months</a>
           </div>
           <h3>Manager summary</h3>
           <table className="tbl"><thead><tr><th>Manager</th><th>Assigned</th><th>Complete</th><th>Pending</th><th>Status</th></tr></thead><tbody>
