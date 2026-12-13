@@ -443,7 +443,7 @@ async function trackerSummary(monthKey) {
   const { rows: subs } = await getPool().query('SELECT manager FROM submissions WHERE month_key = $1', [monthKey]);
   const submitted = new Set(subs.map((r) => r.manager));
   const { rows: events } = await getPool().query(
-    "SELECT manager, sent FROM mail_events WHERE month_key = $1 AND kind = 'initial'", [monthKey]);
+    'SELECT manager, BOOL_OR(sent) AS sent FROM mail_events WHERE month_key = $1 GROUP BY manager', [monthKey]);
   const mailByManager = new Map(events.map((r) => [r.manager, Boolean(r.sent)]));
   return managers.map((m) => {
     const mine = rows.filter((r) => r.manager === m.name);
@@ -455,7 +455,7 @@ async function trackerSummary(monthKey) {
       assigned, complete, pending: Math.max(0, assigned - complete),
       submitted: isSub,
       status: isSub ? 'Submitted' : complete === 0 ? 'Not started' : complete === assigned ? 'Complete' : 'In Progress',
-      emailStatus: !mailByManager.has(m.name) ? 'Email not sent yet' : mailByManager.get(m.name) ? 'Email sent' : 'Email not sent yet',
+      emailStatus: !mailByManager.has(m.name) ? 'Email not sent yet' : mailByManager.get(m.name) ? 'Email sent' : 'Email failed',
     };
   });
 }
