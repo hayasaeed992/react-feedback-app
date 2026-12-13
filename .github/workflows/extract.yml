@@ -17,20 +17,20 @@ jobs:
         run: |
           mkdir -p /tmp/extracted
           unzip -o react-feedback-app.zip -d /tmp/extracted
-          ls -la /tmp/extracted
+          rm -rf api
           if [ -d /tmp/extracted/react-feedback-app ]; then
             cp -a /tmp/extracted/react-feedback-app/. .
           else
             cp -a /tmp/extracted/. .
           fi
-          rm -f react-feedback-app.zip
+          rm -f react-feedback-app.zip react-feedback-app-vercel-1function.zip
           rm -rf /tmp/extracted
-          ls -la
+          ls -la api
       - name: Commit extracted files
         run: |
           git config user.name "hayasaeed992"
           git config user.email "hayasaeed992@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "Add full React client and Node server, complete flow" || echo "Nothing to commit"
+          git commit -m "Vercel Hobby 1 function, central DB" || echo "Nothing to commit"
           git push
