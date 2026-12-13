@@ -27,6 +27,28 @@ module.exports = async (req, res) => {
     { header: 'Team Average', key: 'teamAverage', width: 14 }, ...L.AREAS.map((a) => ({ header: a.label, key: a.key, width: 14 }))];
   tr.getRow(1).font = { bold: true };
   for (const t of L.trendFrom(await L.loadReviews(null))) tr.addRow({ month: t.month, completed: t.completed, teamAverage: t.teamAverage, ...t.byArea });
+  const allReviews = allMonths ? reviews : await L.loadReviews(null);
+  const currentManagers = await L.loadManagers();
+  const currentByEmployee = new Map();
+  for (const m of currentManagers) for (const e of m.employees) currentByEmployee.set(e, m.name);
+  const byEmployee = new Map();
+  for (const r of allReviews) {
+    if (!byEmployee.has(r.employee)) byEmployee.set(r.employee, []);
+    byEmployee.get(r.employee).push(r);
+  }
+  const cs = wb.addWorksheet('Employee Compile');
+  cs.columns = [{ header: 'Employee', key: 'employee', width: 28 }, { header: 'Current Manager', key: 'manager', width: 22 },
+    { header: 'Status', key: 'status', width: 12 }, { header: 'Months Reviewed', key: 'months', width: 16 },
+    ...L.AREAS.map((a) => ({ header: `Avg ${a.label}`, key: a.key, width: 16 })),
+    { header: 'Overall All-Month Average', key: 'overall', width: 24 }];
+  cs.getRow(1).font = { bold: true };
+  for (const [employee, rs] of [...byEmployee.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const row = { employee, manager: currentByEmployee.get(employee) || rs[rs.length - 1].manager,
+      status: currentByEmployee.has(employee) ? 'Active' : 'Inactive', months: new Set(rs.map((r) => r.reviewMonthKey)).size };
+    for (const a of L.AREAS) row[a.key] = +(rs.reduce((s, r) => s + r.ratings[a.key], 0) / rs.length).toFixed(2);
+    row.overall = +(rs.reduce((s, r) => s + r.average, 0) / rs.length).toFixed(2);
+    cs.addRow(row);
+  }
   const buf = await wb.xlsx.writeBuffer();
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

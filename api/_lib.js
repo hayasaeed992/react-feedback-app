@@ -382,7 +382,7 @@ async function loadManagers(monthKey) {
         active: Boolean(r.active), employees: [],
       });
     }
-    if (r.employee) byName.get(r.manager).employees.push(r.employee);
+    if (r.employee && !byName.get(r.manager).employees.includes(r.employee)) byName.get(r.manager).employees.push(r.employee);
   }
   const order = seed.managers.map((m) => m.name);
   for (const m of byName.values()) {
@@ -446,8 +446,9 @@ async function trackerSummary(monthKey) {
     'SELECT manager, BOOL_OR(sent) AS sent FROM mail_events WHERE month_key = $1 GROUP BY manager', [monthKey]);
   const mailByManager = new Map(events.map((r) => [r.manager, Boolean(r.sent)]));
   return managers.map((m) => {
-    const mine = rows.filter((r) => r.manager === m.name);
-    const assigned = mine.length || m.employees.length;
+    const active = new Set(m.employees);
+    const mine = rows.filter((r) => r.manager === m.name && (active.has(r.employee) || r.status === 'Complete'));
+    const assigned = m.employees.length;
     const complete = mine.filter((r) => r.status === 'Complete').length;
     const isSub = submitted.has(m.name);
     return {
