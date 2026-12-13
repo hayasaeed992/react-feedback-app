@@ -1,3 +1,7 @@
+// Single catch-all serverless function: Vercel Hobby allows max 12
+// functions per deployment, so all /api/* routes dispatch here to the
+// handlers in _handlers/ (underscore folder, not counted as functions).
+// Endpoint paths and behaviour are unchanged.
 const routes = {
   'health': require('./_handlers/health'),
   'config': require('./_handlers/config'),
@@ -12,11 +16,15 @@ const routes = {
   'submit': require('./_handlers/submit'),
   'submit-all': require('./_handlers/submit-all'),
   'admin/assignments': require('./_handlers/admin-assignments'),
+  'admin/login': require('./_handlers/admin-login'),
+  'admin/resend': require('./_handlers/admin-resend'),
+  'admin/reopen': require('./_handlers/admin-reopen'),
   'cycle/run': require('./_handlers/cycle-run'),
   'cycle/reminders': require('./_handlers/cycle-reminders'),
   'cycle/status': require('./_handlers/cycle-status'),
   'export/csv': require('./_handlers/export-csv'),
   'export/excel': require('./_handlers/export-excel'),
+  'cron': require('./_handlers/cron'),
 };
 module.exports = async (req, res) => {
   let path = '';

@@ -3,11 +3,33 @@
   "buildCommand": "npm install --prefix client && npm --prefix client run build",
   "outputDirectory": "client/dist",
   "framework": null,
-  "functions": { "api/**/*.js": { "maxDuration": 30 } },
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
-    { "source": "/api/cycle/:action", "destination": "/api/cycle-:action" },
-    { "source": "/api/export/:action", "destination": "/api/export-:action" },
-    { "source": "/api/admin/:action", "destination": "/api/admin-:action" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/cycle/:action",
+      "destination": "/api/cycle-:action"
+    },
+    {
+      "source": "/api/export/:action",
+      "destination": "/api/export-:action"
+    },
+    {
+      "source": "/api/admin/:action",
+      "destination": "/api/admin-:action"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 4 * * *"
+    }
   ]
 }

@@ -1,49 +1,95 @@
 const L = require('../_lib');
-// Configurable assignments in the central database, no code change.
-// Actions: add, remove, replace (old employee out, new employee in,
-// optionally under a new manager), update-email. History in reviews and
-// tracker is kept when an assignment is removed or replaced.
+// People page actions, admin only. Dated assignments: remove and
+// replace end-date the old row, history stays. Re-adding a previously
+// removed employee reactivates the same row because the assignments
+// primary key is (manager, employee).
+async function upsertAssignment(db, manager, employee, email, sib) {
+  await db.query(`
+    INSERT INTO assignments (manager, employee, manager_email, sib, start_date, end_date)
+    VALUES ($1,$2,$3,$4,CURRENT_DATE,NULL)
+    ON CONFLICT (manager, employee) DO UPDATE
+      SET manager_email = EXCLUDED.manager_email, sib = EXCLUDED.sib,
+          start_date = CURRENT_DATE, end_date = NULL`,
+    [manager, employee, email || '', Boolean(sib)]);
+}
+async function syncTracker(db, monthKey, manager, addEmployee, cancelEmployee) {
+  if (!monthKey || !L.validMonth(monthKey)) return;
+  const { rows } = await db.query('SELECT 1 FROM tracker WHERE month_key = $1 LIMIT 1', [monthKey]);
+  if (!rows.length) return;
+  if (cancelEmployee) {
+    await db.query(
+      "UPDATE tracker SET status = 'Cancelled' WHERE month_key = $1 AND manager = $2 AND employee = $3 AND status = 'Pending'",
+      [monthKey, manager, cancelEmployee]);
+  }
+  if (addEmployee) {
+    await db.query(`
+      INSERT INTO tracker (review_key, month_key, manager, employee, status)
+      VALUES ($1,$2,$3,$4,'Pending')
+      ON CONFLICT (review_key) DO UPDATE SET status = CASE WHEN tracker.status = 'Cancelled' THEN 'Pending' ELSE tracker.status END`,
+      [L.reviewKey(monthKey, manager, addEmployee), monthKey, manager, addEmployee]);
+  }
+}
 module.exports = async (req, res) => {
   if (!L.methodGuard(req, res, 'POST')) return;
+  if (!L.requireAdmin(req, res)) return;
   if (!(await L.requireDb(res))) return;
   const body = await L.readBody(req);
-  const { action, manager, employee, newEmployee, newManager, email } = body;
-  if (!manager || !action) return L.sendJson(res, 400, { error: 'manager and action are required' });
+  const action = String(body.action || '');
+  const manager = String(body.manager || '').trim();
+  const employee = String(body.employee || '').trim();
+  const newEmployee = String(body.newEmployee || '').trim();
+  const email = String(body.email || '').trim();
+  const frequency = body.frequency === 'quarterly' ? 'quarterly' : body.frequency === 'monthly' ? 'monthly' : null;
+  const monthKey = L.validMonth(body.monthKey) ? body.monthKey : null;
+  if (!action || !manager) return L.sendJson(res, 400, { error: 'manager and action are required' });
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return L.sendJson(res, 400, { error: 'Please enter a valid email address.' });
   const db = L.getPool();
   const managers = await L.loadManagers();
   const existing = managers.find((m) => m.name === manager);
-  const sib = existing ? Boolean(existing.sib) : Boolean(body.sib);
-  const mgrEmail = email || (existing ? existing.email : L.TEST_MAIL_TO);
   try {
-    if (action === 'add') {
-      if (!employee) return L.sendJson(res, 400, { error: 'employee is required' });
-      if (existing && existing.employees.includes(employee)) return L.sendJson(res, 400, { error: 'employee already assigned to this manager' });
-      await db.query('INSERT INTO assignments (manager, employee, manager_email, sib) VALUES ($1,$2,$3,$4)', [manager, employee, mgrEmail, sib]);
-      if (email) await db.query('UPDATE assignments SET manager_email = $1 WHERE manager = $2', [email, manager]);
-    } else if (action === 'remove') {
-      if (!existing) return L.sendJson(res, 400, { error: 'unknown manager' });
-      await db.query('DELETE FROM assignments WHERE manager = $1 AND employee = $2', [manager, employee]);
-    } else if (action === 'replace') {
-      if (!existing) return L.sendJson(res, 400, { error: 'unknown manager' });
-      if (!employee || !newEmployee) return L.sendJson(res, 400, { error: 'employee and newEmployee are required for replace' });
-      const targetManager = newManager || manager;
-      const target = managers.find((m) => m.name === targetManager);
-      await db.query('DELETE FROM assignments WHERE manager = $1 AND employee = $2', [manager, employee]);
+    if (action === 'add-manager') {
+      if (!email) return L.sendJson(res, 400, { error: 'Manager email is required.' });
+      if (existing) return L.sendJson(res, 400, { error: `${manager} is already a manager.` });
       await db.query(
-        'INSERT INTO assignments (manager, employee, manager_email, sib) VALUES ($1,$2,$3,$4) ON CONFLICT (manager, employee) DO NOTHING',
-        [targetManager, newEmployee, email || (target ? target.email : mgrEmail), target ? Boolean(target.sib) : sib],
-      );
-    } else if (action === 'update-email') {
-      if (!existing) return L.sendJson(res, 400, { error: 'unknown manager' });
-      if (!email) return L.sendJson(res, 400, { error: 'email is required' });
-      await db.query('UPDATE assignments SET manager_email = $1 WHERE manager = $2', [email, manager]);
+        'INSERT INTO manager_meta (manager, email, frequency, active) VALUES ($1,$2,$3,true) ON CONFLICT (manager) DO UPDATE SET email = EXCLUDED.email, frequency = EXCLUDED.frequency, active = true',
+        [manager, email, frequency || 'monthly']);
+      if (employee) await upsertAssignment(db, manager, employee, email, frequency === 'quarterly');
+    } else if (action === 'edit-manager' || action === 'update-email') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
+      const nextEmail = email || existing.email;
+      const nextFreq = frequency || existing.frequency;
+      await db.query('UPDATE manager_meta SET email = $1, frequency = $2 WHERE manager = $3', [nextEmail, nextFreq, manager]);
+      await db.query('UPDATE assignments SET manager_email = $1, sib = $2 WHERE manager = $3', [nextEmail, nextFreq === 'quarterly', manager]);
+    } else if (action === 'deactivate-manager') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
+      await db.query('UPDATE manager_meta SET active = false WHERE manager = $1', [manager]);
+    } else if (action === 'add') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager. Add the manager first.' });
+      if (!employee) return L.sendJson(res, 400, { error: 'Employee name is required.' });
+      if (existing.employees.includes(employee)) return L.sendJson(res, 400, { error: `${employee} is already assigned to ${manager}.` });
+      await upsertAssignment(db, manager, employee, existing.email, existing.sib);
+      await syncTracker(db, monthKey, manager, employee, null);
+    } else if (action === 'remove') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
+      if (!employee) return L.sendJson(res, 400, { error: 'Employee name is required.' });
+      await db.query('UPDATE assignments SET end_date = CURRENT_DATE WHERE manager = $1 AND employee = $2 AND end_date IS NULL', [manager, employee]);
+      await syncTracker(db, monthKey, manager, null, employee);
+    } else if (action === 'replace') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
+      if (!employee || !newEmployee) return L.sendJson(res, 400, { error: 'Old and new employee names are required.' });
+      if (existing.employees.includes(newEmployee)) return L.sendJson(res, 400, { error: `${newEmployee} is already assigned to ${manager}.` });
+      await db.query('UPDATE assignments SET end_date = CURRENT_DATE WHERE manager = $1 AND employee = $2 AND end_date IS NULL', [manager, employee]);
+      await upsertAssignment(db, manager, newEmployee, existing.email, existing.sib);
+      await syncTracker(db, monthKey, manager, newEmployee, employee);
     } else {
-      return L.sendJson(res, 400, { error: 'action must be add, remove, replace or update-email' });
+      return L.sendJson(res, 400, { error: 'Unknown action.' });
     }
   } catch (e) {
-    return L.sendJson(res, 400, { error: String(e.message || e) });
+    return L.sendJson(res, 400, { error: 'That change could not be saved. Please try again.' });
   }
+  await L.audit('admin', action, { manager, employee, newEmployee, email, frequency, monthKey });
   const after = await L.loadManagers();
-  const m = after.find((x) => x.name === (newManager || manager));
-  L.sendJson(res, 200, { ok: true, action, manager: newManager || manager, employees: m ? m.employees : [], managers: after.map((x) => ({ name: x.name, count: x.employees.length, employees: x.employees, sib: Boolean(x.sib) })), totalAssignments: after.reduce((a, x) => a + x.employees.length, 0) });
+  L.sendJson(res, 200, { ok: true, action, manager,
+    managers: after.map((m) => ({ name: m.name, email: m.email, frequency: m.frequency, sib: m.sib, employees: m.employees, count: m.employees.length })),
+    totalAssignments: after.reduce((a, m) => a + m.employees.length, 0) });
 };

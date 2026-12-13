@@ -468,3 +468,67 @@ react-feedback-app/
   changes, UI stays the same.
 
 > Vercel Hobby note: all /api/* routes run through one catch-all serverless function, api/[...path].js, dispatching to api/_handlers/. Hobby allows max 12 functions per deployment, so do not add separate api/*.js handler files.
+
+## Phase 1, 2026-12-13, security, mail, Sadia streamline
+
+Tech stack unchanged: React and Vite, Node serverless one catch-all
+`api/[...path].js` dispatching `api/_handlers/`, Vercel Hobby, Neon
+Postgres, GitHub.
+
+What changed:
+
+- Sadia Admin at `/?role=admin` now logs in with `ADMIN_PASSWORD`,
+  HttpOnly signed cookie, and sees only Tracker, Reports and People.
+  Removed from her view: Review form tab, Run monthly cycle, Test
+  reminder buttons, Mail log, CSV button, Review Key, technical text.
+- People page: one card per manager, employee rows with Replace and
+  Remove buttons, Add employee box per manager, Edit manager email
+  and monthly or quarterly frequency, Add manager form. Sadia never
+  types an old employee name.
+- Manager links are signed token links, `/?t=JWT`, HMAC with
+  `JWT_SECRET`, manager plus month plus token version, 45 day expiry.
+  `?manager=` is never trusted and `?role=admin` only selects the
+  login screen. Resend link in Tracker bumps the token version, so
+  the old link stops working, and sends a fresh link.
+- Server side auth: admin cookie on tracker, reports, export, people,
+  resend and reopen APIs. Manager token only own manager and month on
+  assignments, reviews, submit and submit-all. Cron secret on cron.
+- Submit all locks that manager month. Tracker Reopen button lets
+  Sadia unlock it.
+- Mail: Resend API when `RESEND_API_KEY` is set, from `RESEND_FROM`
+  or `onboarding@resend.dev`, SMTP fallback, otherwise logged only
+  with sent false. Provider message id is recorded.
+- Test mode split: half of manager test mails go to `TEST_MAIL_TO`
+  (Levi Xpert inbox), half go to `TEST_MAIL_TO_VDI`
+  (haya.saeed@dib.ae, her VDI inbox), deterministic by manager order.
+  Subject prefix `[TEST]`, body notes the intended manager. Purpose:
+  Levi opens the VDI half inside DIB VDI and verifies the Vercel
+  token link opens there. Test mail never goes to Sadia or a real
+  manager.
+- Daily cron in `vercel.json`, 04:00 UTC, 9am Pakistan time,
+  catch-up and idempotent: day 1 or later cycle plus initial mail,
+  day 5 or later reminder_5, day 10 or later reminder_10, reminders
+  only to pending managers. `mail_events` unique month, manager,
+  kind stops duplicate sent mail, unsent attempts retry next run.
+- Dated assignments: `start_date` and `end_date` added with additive
+  migration only. Remove and replace end-date the old row, history
+  stays in reports. New tables `manager_meta`, `mail_events`,
+  `submissions`, `audit_logs`. No existing table is dropped.
+
+Env vars Levi sets herself in Vercel, never in chat: `JWT_SECRET`,
+`ADMIN_PASSWORD`, `CRON_SECRET`, `RESEND_API_KEY`, `RESEND_FROM`,
+keep `TEST_MODE=true`, `TEST_MAIL_TO`, `TEST_MAIL_TO_VDI`, plus the
+existing database variable. Then redeploy.
+
+Warnings before real managers:
+
+- VDI test required: open a test token link inside DIB VDI first.
+- Resend test sender `onboarding@resend.dev` only delivers to the
+  Resend account owner email. Real managers need a verified company
+  domain in Resend with SPF and DKIM, or bank spam filters may block
+  the mail and the vercel.app link may look unofficial.
+- Verify every manager email in People before `TEST_MODE=false`.
+  Seed data routes some managers to Levi and Fazal to Sadia, those
+  are test placeholders, not verified manager emails.
+- Deploying with cron on will run the daily job at 9am Pakistan
+  time. In test mode that sends split test mail to Levi only.
