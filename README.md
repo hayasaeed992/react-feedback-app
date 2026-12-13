@@ -532,3 +532,4 @@ Warnings before real managers:
   are test placeholders, not verified manager emails.
 - Deploying with cron on will run the daily job at 9am Pakistan
   time. In test mode that sends split test mail to Levi only.
+Test-mode deploy note 2026-12-13: env vars set in Vercel Production, fresh deploy to apply them.
