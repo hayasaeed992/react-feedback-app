@@ -362,9 +362,9 @@ async function loadManagers(monthKey) {
       SELECT mm.manager, mm.email, mm.frequency, mm.token_version, mm.active, a.employee
       FROM manager_meta mm
       LEFT JOIN assignments a ON a.manager = mm.manager
-        AND a.start_date <= $2::date AND (a.end_date IS NULL OR a.end_date > $2::date)
+        AND a.start_date <= $1::date AND (a.end_date IS NULL OR a.end_date > $1::date)
       WHERE mm.active = true
-      ORDER BY mm.manager, a.employee`, [start, end]));
+      ORDER BY mm.manager, a.employee`, [end]));
   } else {
     ({ rows } = await db.query(`
       SELECT mm.manager, mm.email, mm.frequency, mm.token_version, mm.active, a.employee
