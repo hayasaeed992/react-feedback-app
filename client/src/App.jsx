@@ -15,14 +15,17 @@ const token = params.get('t') || '';
 const isAdminRoute = params.get('role') === 'admin';
 
 function monthOptions() {
+  // System starts December 2026, no earlier months. End rolls forward
+  // 12 months from today, so 2028 and later appear automatically.
   const out = [];
+  const start = new Date(2026, 11, 1);
   const now = new Date();
-  for (let i = -6; i <= 12; i += 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 12, 1);
+  const last = end > new Date(2027, 11, 1) ? end : new Date(2027, 11, 1);
+  for (let d = new Date(start); d <= last; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
     out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
-  if (!out.includes('2026-12')) out.push('2026-12');
-  return [...new Set(out)].sort();
+  return out;
 }
 const MONTHS = monthOptions();
 function currentMonthKey() {
@@ -428,10 +431,17 @@ function People({ managers, monthKey, busy, adminPost }) {
               <span className="tag">{m.frequency === 'quarterly' ? 'Quarterly, Jan Apr Jul Oct' : 'Monthly'}</span>
               <div className="meta">{m.email || 'No email set'} &middot; {m.employees.length} employees</div>
             </div>
+            <span className="row-actions">
             <button type="button" className="btn small" disabled={busy}
               onClick={() => setEditing((p) => ({ ...p, [m.name]: p[m.name] ? null : { email: m.email || '', frequency: m.frequency } }))}>
               Edit manager
             </button>
+            <button type="button" className="btn small" disabled={busy} onClick={() => {
+              if (window.confirm(`Remove manager ${m.name}? Their employees will no longer be assigned to them. Past reviews will stay in reports.`)) {
+                people({ action: 'deactivate-manager', manager: m.name }, `Removed manager ${m.name}. Past reviews stay in reports.`);
+              }
+            }}>Remove manager</button>
+            </span>
           </div>
           {editing[m.name] && (
             <div className="actions">
