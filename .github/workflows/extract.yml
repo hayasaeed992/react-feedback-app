@@ -12,11 +12,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: List zip contents
-        run: unzip -l react-feedback-app.zip
+        run: unzip -l react-feedback-app-vercel-1function.zip
       - name: Extract zip
         run: |
           mkdir -p /tmp/extracted
-          unzip -o react-feedback-app.zip -d /tmp/extracted
+          unzip -o react-feedback-app-vercel-1function.zip -d /tmp/extracted
           rm -rf api
           if [ -d /tmp/extracted/react-feedback-app ]; then
             cp -a /tmp/extracted/react-feedback-app/. .
@@ -32,5 +32,5 @@ jobs:
           git config user.email "hayasaeed992@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "Vercel Hobby 1 function, central DB" || echo "Nothing to commit"
+          git commit -m "Streamlined feedback app, Resend test mode" || echo "Nothing to commit"
           git push
