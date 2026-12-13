@@ -1,4 +1,4 @@
-const L = require('./_lib');
+const L = require('../_lib');
 module.exports = async (req, res) => {
   if (!L.methodGuard(req, res, 'GET')) return;
   if (!(await L.requireDb(res))) return;

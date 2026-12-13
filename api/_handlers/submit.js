@@ -1,4 +1,4 @@
-const L = require('./_lib');
+const L = require('../_lib');
 // Upsert by Review Key, central database. A save in one browser is then
 // visible in Admin Tracker and Reports in any other browser.
 module.exports = async (req, res) => {

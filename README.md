@@ -466,3 +466,5 @@ react-feedback-app/
   local frontend, or host the backend and point the frontend at it.
   The same code works for official website hosting later, endpoint
   changes, UI stays the same.
+
+> Vercel Hobby note: all /api/* routes run through one catch-all serverless function, api/[...path].js, dispatching to api/_handlers/. Hobby allows max 12 functions per deployment, so do not add separate api/*.js handler files.

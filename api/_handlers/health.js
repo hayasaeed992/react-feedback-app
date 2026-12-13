@@ -1,4 +1,4 @@
-const L = require('./_lib');
+const L = require('../_lib');
 module.exports = async (req, res) => {
   if (!L.dbConfigured()) {
     return L.sendJson(res, 503, { ok: false, configured: false, phase: 'vercel', testMode: L.TEST_MODE, testMailTo: L.TEST_MAIL_TO, error: 'Database is not set up yet. Admin: set DATABASE_URL in Vercel, then redeploy.' });
