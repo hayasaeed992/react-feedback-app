@@ -1,0 +1,135 @@
+{
+  "areas": [
+    {
+      "description": "Accuracy, efficiency, and attention to detail.",
+      "key": "workQuality",
+      "label": "Work Quality"
+    },
+    {
+      "description": "Completing tasks on time and meeting deadlines.",
+      "key": "productivity",
+      "label": "Productivity"
+    },
+    {
+      "description": "Clarity, responsiveness, and collaboration with colleagues.",
+      "key": "communication",
+      "label": "Communication"
+    },
+    {
+      "description": "Identifying and resolving issues effectively.",
+      "key": "problemSolving",
+      "label": "Problem-Solving"
+    },
+    {
+      "description": "Cooperation, adaptability, and support for colleagues.",
+      "key": "teamwork",
+      "label": "Teamwork"
+    },
+    {
+      "description": "Attitude, accountability, and adherence to company policies.",
+      "key": "professionalism",
+      "label": "Professionalism"
+    },
+    {
+      "description": "Prioritizing tasks, organizing work, and planning ahead.",
+      "key": "planning",
+      "label": "Planning"
+    }
+  ],
+  "scale": {
+    "1": "Poor",
+    "2": "Needs Improvement",
+    "3": "Satisfactory",
+    "4": "Good",
+    "5": "Excellent"
+  },
+  "managers": [
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Karthik Gopalakrishnan",
+        "Vignesh Mariyappan",
+        "Mehroz Ahmed",
+        "Syed Muhammad Mehrosh",
+        "Muhammad Hasan Rizvi",
+        "Deepak",
+        "Kanwal Khan",
+        "Muhammad Umer",
+        "Syed Muhammad Ahmer",
+        "Umair Hashmi",
+        "Hunain Afzal"
+      ],
+      "name": "Balaji Anbanathan"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Yusra Patel"
+      ],
+      "name": "Tanveer Pathan"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Fazal Ali Syed"
+      ],
+      "name": "Rashid Cheema"
+    },
+    {
+      "email": "sadia.jamal@xpertdigital.co",
+      "employees": [
+        "Sadia Khan",
+        "Afrah Zareen",
+        "Sobia Qureshi",
+        "Sadia Shafqat Khan"
+      ],
+      "name": "Fazal Ali Syed"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Zainab Ali"
+      ],
+      "name": "Ramzi Rizvan"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Abdus Sami"
+      ],
+      "name": "Suhaid Mangalayi"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Sushant Bhargavan",
+        "Javeria Arshad",
+        "Asad Amin",
+        "Swaleh Alam",
+        "Syed Muhammad Shajeel Kamal"
+      ],
+      "name": "Archana"
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Muhammad Zain Ul Abideen",
+        "Muhammad Haris Muccadam",
+        "Syed Minhaj",
+        "Hamza Siddiqui",
+        "Jibran Jaffry"
+      ],
+      "name": "Deepak Chougule",
+      "sib": true
+    },
+    {
+      "email": "haya.saeed@xpertdigital.co",
+      "employees": [
+        "Wijdan Khalid"
+      ],
+      "name": "Wasfi"
+    }
+  ],
+  "reviewMonth": "December 2026",
+  "reviewMonthKey": "2026-12"
+}

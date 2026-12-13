@@ -1,3 +1,140 @@
+# Monthly Employee Feedback, Vercel, fully integrated
+
+Current production path, 2026-12-13. One Vercel project: React frontend
+plus serverless API in `api/`, central Postgres database, nothing local.
+A manager save in one browser shows in Admin Tracker and Reports in any
+other browser. There is no browser-only save and no JSON file store in
+production. The old `server/` folder and the GitHub Pages local save are
+not used on Vercel. Original Power App and Flows 1-4 are untouched.
+
+## How it is wired
+
+- Frontend: `client/`, built to `client/dist`, served by Vercel.
+- API: `api/*.js` serverless functions on the same Vercel domain. The
+  frontend only calls relative `/api/...` URLs, never a local server.
+- Database: Postgres, Neon free tier or Vercel Postgres, read from
+  `DATABASE_URL` or `POSTGRES_URL`. No credentials in code.
+- Tables are created on first API call: `assignments`, `reviews`,
+  `tracker`, `cycles`, `mail_log`. Assignments are seeded once with
+  9 managers, 30 assignments and the 7 rating areas.
+- Endpoints: `GET /api/health`, `GET /api/config`, `GET /api/managers`,
+  `GET /api/assignments`, `POST /api/submit` (upsert by Review Key),
+  `POST /api/submit-all`, `GET /api/tracker`, `GET /api/reviews`,
+  `GET /api/report`, `GET /api/manager-summary`, `GET /api/month-trend`,
+  `GET /api/mail-log`, `GET /api/export/excel`, `GET /api/export/csv`,
+  `POST /api/cycle/run`, `POST /api/cycle/reminders`,
+  `POST /api/admin/assignments` (add, remove, replace, update-email).
+- Manager isolation is unchanged. A manager link shows only that
+  manager, locked, no dropdown, no Tracker, Reports or Admin tabs, no
+  tech stack badge, no auto tags, tab title follows the manager.
+  Admin and CSM use `/?role=admin` only.
+- Mail log and cycles are central in the database. Mail is only marked
+  sent when SMTP is configured and the send really succeeded. Without
+  SMTP the cycle logs mail centrally and reports sent as 0. The tested
+  mail route stays the standard Outlook Recurrence flow, test mail to
+  haya.saeed@xpertdigital.co only first, never Sadia or a real manager
+  until Levi approves.
+
+## Deploy on Vercel, exact steps
+
+1. Push this project to the GitHub repo
+   `hayasaeed992/react-feedback-app`, branch `main`.
+2. Go to vercel.com, Add New, Project, Import
+   `hayasaeed992/react-feedback-app`.
+3. Root Directory: leave it as the repo root, `./`. Do not pick
+   `client/` and do not pick `server/`.
+4. Framework Preset: Other. Build and output come from `vercel.json`:
+   build command `npm install --prefix client && npm --prefix client run build`,
+   output directory `client/dist`. Install command: leave the default,
+   it installs the root API dependencies `pg`, `exceljs`, `nodemailer`.
+5. Add the free database before the first real test. Either way works:
+   - Vercel way: open the project, Storage tab, Create Database,
+     Postgres (Neon), free plan, connect it to this project. Vercel
+     adds `POSTGRES_URL` and related variables for you.
+   - Neon way: create a free project at neon.tech, copy its Postgres
+     connection string, then in Vercel open Settings, Environment
+     Variables, and add `DATABASE_URL` with that value for Production
+     and Preview.
+6. Add these environment variables in Vercel Settings, Environment
+   Variables. Names only are in `.env.example`, never commit values:
+   `DATABASE_URL` (only if the Neon way was used), `TEST_MODE=true`,
+   `TEST_MAIL_TO=haya.saeed@xpertdigital.co`, `ALLOW_FAZAL_TO_SADIA=false`.
+   Leave `APP_URL` blank, mail links then use the Vercel domain itself.
+   Leave all `SMTP_*` blank unless real sending from the app is wanted.
+7. Deploy. If the database or variables were added after a first
+   deploy, redeploy once so the functions pick them up.
+8. Check `https://YOUR-PROJECT.vercel.app/api/health`. It must say
+   `configured: true`, `managers: 9`, `totalAssignments: 30`. If it
+   says the database is not set up yet, the `DATABASE_URL` or
+   `POSTGRES_URL` variable is missing, add it and redeploy. The Admin
+   view shows that same setup message. Nothing is saved locally while
+   the database is missing.
+
+Note on the plan: test end to end on Vercel Hobby. Whether Hobby can
+stay as the final company home is a manager decision for later, the
+same project can move to official hosting without code changes.
+
+## Test end to end, nothing local
+
+Replace `YOUR-PROJECT.vercel.app` with the real Vercel domain.
+
+1. Admin link, first browser:
+   `https://YOUR-PROJECT.vercel.app/?role=admin`
+   Open Tracker, Run monthly cycle for December 2026. Expect 25
+   tracker rows, 8 mails logged, 0 sent unless SMTP is configured.
+   SIB Deepak Chougule is skipped in December, quarterly only.
+2. Balaji link, second browser or incognito window:
+   `https://YOUR-PROJECT.vercel.app/?manager=Balaji%20Anbanathan&month=2026-12`
+   Only Balaji and his 11 employees must show, locked, no dropdown,
+   no Tracker, Reports or Admin tabs. Rate Karthik in all 7 areas,
+   Save and next. Expect the saved banner with the average to 2
+   decimals, Karthik Complete, form moves to Vignesh.
+3. Back to the Admin link in the first browser, refresh Tracker and
+   Reports. Karthik must show Complete there too. That is the central
+   sync proof, the two browsers share nothing local.
+4. Fazal link check:
+   `https://YOUR-PROJECT.vercel.app/?manager=Fazal%20Ali%20Syed&month=2026-12`
+   Only Fazal and his 4 employees, same locked view.
+5. Reports and export: Admin, Reports shows completed count, team
+   average, average by area, manager summary and month trend from
+   real central data only. Tracker, Download Excel must give
+   `Reviews-2026-12.xlsx` with Reviews, Manager Summary and Month
+   Trend sheets. Download CSV must give the same review rows.
+6. Reminders: Admin, Tracker, Test reminder day 1, day 5 and day 10
+   log one mail per manager with a pending review. Any other day logs
+   none. Mail log stays central and honest, logged only is not sent.
+7. Configurable check: Admin, Admin tab, add a test person to Balaji,
+   replace them with another test name, then remove them. Total goes
+   30 to 31 and back to 30, with no code change and no redeploy. The
+   Balaji link then shows the changed employee list from the database.
+8. Mail test, Outlook route: point the already tested standard
+   Outlook Recurrence flow link at the Vercel Balaji link above and
+   run its test once. The mail must land in Outlook for
+   haya.saeed@xpertdigital.co only, with the Vercel link inside.
+   Do not send to Sadia or any real manager until Levi approves the
+   passed test.
+
+## Local check before pushing
+
+```bash
+npm install
+for f in $(find api -name '*.js'); do node --check "$f"; done
+npm --prefix client run build
+```
+
+The API was also tested against an in-memory Postgres stand-in:
+seed 9 managers and 30 assignments, Balaji 11 and Fazal 4, December
+excludes SIB and January includes it, submit average 3.14, re-save
+upserts to 1 row, cross-manager submit blocked, cycle creates the
+December set once and dedupes on re-run, summary 25 assigned with
+1 complete and 24 pending, reminders only on days 1, 5 and 10, mail
+logged centrally with sent false and test mail to Haya only, admin
+add, replace and remove returns the total to 30, CSV and Excel export
+read from the database. With no `DATABASE_URL`, every endpoint
+returns 503 with the admin setup message.
+
+---
+
 # Monthly Employee Feedback — React + Node, full phase
 
 Complete, fully fledged flow, ready to show tomorrow. **No SharePoint at all.**
