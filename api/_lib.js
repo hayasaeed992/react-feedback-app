@@ -491,13 +491,19 @@ function getTransporter() {
   }
   return transporter;
 }
+function htmlToText(html) {
+  return String(html || '')
+    .replace(/<a[^>]+href="([^"]+)"[^>]*>(.*?)<\/a>/gi, '$2: $1')
+    .replace(/<\/p>/gi, '\n\n').replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '').replace(/&middot;/g, '-').trim();
+}
 async function deliver({ to, subject, html }) {
   if (process.env.RESEND_API_KEY) {
     const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, html }),
+      body: JSON.stringify({ from, to: [to], subject, text: htmlToText(html) }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error((body && (body.message || body.error)) || `Resend error ${res.status}`);
