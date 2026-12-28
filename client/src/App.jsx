@@ -309,7 +309,7 @@ function AdminApp() {
 
   const shownTracker = tracker || { month: monthLabel(monthKey), total: 0, complete: 0, pending: 0, rows: [], summary: [] };
   const shownSummary = summary || { managers: [], totalAssigned: 0, totalComplete: 0, totalPending: 0 };
-  const shownReport = report || { month: monthLabel(monthKey), completed: 0, teamAverage: null, byArea: {}, trend: [] };
+  const shownReport = report || { month: monthLabel(monthKey), completed: 0, teamAverage: null, byArea: {}, trend: [], teamTrend: [] };
   const summaryRows = shownTracker.summary && shownTracker.summary.length ? shownTracker.summary : shownSummary.managers;
 
   return (
@@ -394,7 +394,12 @@ function AdminApp() {
           <table className="tbl"><thead><tr><th>Criteria</th><th>Average</th></tr></thead><tbody>
             {AREAS.map((a) => <tr key={a.key}><td>{a.label}</td><td>{shownReport.byArea[a.key] ?? 'not yet rated'}</td></tr>)}
           </tbody></table>
-          <h3>Month on month</h3>
+          <h3>Team wise month on month</h3>
+          <table className="tbl"><thead><tr><th>Team (Manager)</th><th>Month</th><th>Completed</th><th>Team average</th></tr></thead><tbody>
+            {(shownReport.teamTrend || []).map((t) => <tr key={`${t.manager}|${t.month}`}><td>{t.manager}</td><td>{t.label}</td><td>{t.completed}</td><td>{t.teamAverage}</td></tr>)}
+            {(shownReport.teamTrend || []).length === 0 && <tr><td colSpan="4">No completed reviews yet.</td></tr>}
+          </tbody></table>
+          <h3>Month on month, all teams</h3>
           <table className="tbl"><thead><tr><th>Month</th><th>Completed</th><th>Team average</th></tr></thead><tbody>
             {shownReport.trend.map((t) => <tr key={t.month}><td>{t.label}</td><td>{t.completed}</td><td>{t.teamAverage ?? 'no data yet'}</td></tr>)}
           </tbody></table>

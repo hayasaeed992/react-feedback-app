@@ -12,9 +12,18 @@ module.exports = async (req, res) => {
     byArea[k] = v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null;
   }
   const all = await L.loadReviews(null, q.manager || null);
+  const teamMap = new Map();
+  for (const r of all) {
+    const key = `${r.manager}|${r.reviewMonthKey}`;
+    if (!teamMap.has(key)) teamMap.set(key, { manager: r.manager, month: r.reviewMonthKey, label: r.reviewMonth, completed: 0, total: 0 });
+    const x = teamMap.get(key); x.completed += 1; x.total += r.average;
+  }
+  const teamTrend = [...teamMap.values()]
+    .map((x) => ({ manager: x.manager, month: x.month, label: x.label, completed: x.completed, teamAverage: +(x.total / x.completed).toFixed(2) }))
+    .sort((a, b) => a.month.localeCompare(b.month) || a.manager.localeCompare(b.manager));
   L.sendJson(res, 200, { month: L.monthLabel(monthKey), monthKey, manager: q.manager || 'All managers',
     completed: rows.length,
     teamAverage: rows.length ? +(rows.reduce((a, r) => a + r.average, 0) / rows.length).toFixed(2) : null,
-    byArea, trend: L.trendFrom(all),
+    byArea, trend: L.trendFrom(all), teamTrend,
     rows: rows.map(({ reviewKey, ...rest }) => rest) });
 };
