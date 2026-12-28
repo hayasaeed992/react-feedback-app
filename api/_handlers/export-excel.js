@@ -28,6 +28,28 @@ module.exports = async (req, res) => {
   tr.getRow(1).font = { bold: true };
   for (const t of L.trendFrom(await L.loadReviews(null))) tr.addRow({ month: t.month, completed: t.completed, teamAverage: t.teamAverage, ...t.byArea });
   const allReviews = allMonths ? reviews : await L.loadReviews(null);
+  const tt = wb.addWorksheet('Team Month Trend');
+  tt.columns = [{ header: 'Team (Manager)', key: 'manager', width: 24 }, { header: 'Month', key: 'label', width: 16 },
+    { header: 'Completed', key: 'completed', width: 12 }, { header: 'Team Average', key: 'teamAverage', width: 20 }];
+  tt.getRow(1).font = { bold: true };
+  const teamMap = new Map();
+  for (const r of allReviews) {
+    const key = `${r.manager}|${r.reviewMonthKey}`;
+    if (!teamMap.has(key)) teamMap.set(key, { manager: r.manager, month: r.reviewMonthKey, label: r.reviewMonth, completed: 0, total: 0 });
+    const x = teamMap.get(key); x.completed += 1; x.total += r.average;
+  }
+  const teamRows = [...teamMap.values()].map((x) => ({ manager: x.manager, month: x.month, label: x.label, completed: x.completed, teamAverage: +(x.total / x.completed).toFixed(2) }));
+  const trendMonths = [...new Set(allReviews.map((r) => r.reviewMonthKey))];
+  if (!trendMonths.includes(monthKey)) trendMonths.push(monthKey);
+  for (const mk of trendMonths) {
+    for (const m of await L.loadManagers(mk)) {
+      if (!teamRows.some((x) => x.manager === m.name && x.month === mk)) {
+        teamRows.push({ manager: m.name, month: mk, label: L.monthLabel(mk), completed: 0, teamAverage: (m.frequency === 'quarterly' && !L.isSibMonth(mk)) ? 'Not due this month' : 'No reviews yet' });
+      }
+    }
+  }
+  teamRows.sort((a, b) => a.month.localeCompare(b.month) || a.manager.localeCompare(b.manager));
+  for (const x of teamRows) tt.addRow(x);
   const currentManagers = await L.loadManagers();
   const currentByEmployee = new Map();
   for (const m of currentManagers) for (const e of m.employees) currentByEmployee.set(e, m.name);
@@ -42,11 +64,12 @@ module.exports = async (req, res) => {
     ...L.AREAS.map((a) => ({ header: `Avg ${a.label}`, key: a.key, width: 16 })),
     { header: 'Overall All-Month Average', key: 'overall', width: 24 }];
   cs.getRow(1).font = { bold: true };
+  for (const employee of currentByEmployee.keys()) if (!byEmployee.has(employee)) byEmployee.set(employee, []);
   for (const [employee, rs] of [...byEmployee.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     const row = { employee, manager: currentByEmployee.get(employee) || rs[rs.length - 1].manager,
       status: currentByEmployee.has(employee) ? 'Active' : 'Inactive', months: new Set(rs.map((r) => r.reviewMonthKey)).size };
-    for (const a of L.AREAS) row[a.key] = +(rs.reduce((s, r) => s + r.ratings[a.key], 0) / rs.length).toFixed(2);
-    row.overall = +(rs.reduce((s, r) => s + r.average, 0) / rs.length).toFixed(2);
+    for (const a of L.AREAS) row[a.key] = rs.length ? +(rs.reduce((s, r) => s + r.ratings[a.key], 0) / rs.length).toFixed(2) : '';
+    row.overall = rs.length ? +(rs.reduce((s, r) => s + r.average, 0) / rs.length).toFixed(2) : 'Not due this month';
     cs.addRow(row);
   }
   const buf = await wb.xlsx.writeBuffer();
