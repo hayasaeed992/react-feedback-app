@@ -413,6 +413,8 @@ function People({ managers, monthKey, busy, adminPost }) {
   const [replacing, setReplacing] = useState({});
   const [renaming, setRenaming] = useState({});
   const [editing, setEditing] = useState({});
+  const [openMenu, setOpenMenu] = useState(null);
+  const [expanded, setExpanded] = useState({});
   const [newManager, setNewManager] = useState({ name: '', email: '', frequency: 'monthly' });
   const total = managers.reduce((a, m) => a + m.employees.length, 0);
 
@@ -427,34 +429,41 @@ function People({ managers, monthKey, busy, adminPost }) {
       {managers.map((m) => (
         <div className="people-card" key={m.name}>
           <div className="people-head">
+            <button type="button" className="people-toggle" aria-expanded={Boolean(expanded[m.name])}
+              onClick={() => setExpanded((p) => ({ ...p, [m.name]: !p[m.name] }))}>
+              <span className={expanded[m.name] ? 'chev open' : 'chev'}>&#8250;</span>
             <div>
               <b>{m.name}</b>{' '}
               <span className="tag">{m.frequency === 'quarterly' ? 'Quarterly, Jan Apr Jul Oct' : 'Monthly'}</span>
               <div className="meta">{m.email || 'No email set'} &middot; {m.employees.length} employees</div>
             </div>
-            <span className="row-actions">
-            <button type="button" className="btn small" disabled={busy}
-              onClick={() => setEditing((p) => ({ ...p, [m.name]: p[m.name] ? null : { name: m.name, email: m.email || '', frequency: m.frequency } }))}>
-              Edit manager
             </button>
-            <button type="button" className="btn small" disabled={busy} onClick={() => {
-              if (window.confirm(`Remove manager ${m.name}? Their employees will no longer be assigned to them. Past reviews will stay in reports.`)) {
-                people({ action: 'deactivate-manager', manager: m.name }, `Removed manager ${m.name}. Past reviews stay in reports.`);
-              }
-            }}>Remove manager</button>
+            <span className="menu-wrap">
+              <button type="button" className="btn small quiet dots" disabled={busy} aria-label={`Actions for ${m.name}`}
+                onClick={() => setOpenMenu(openMenu === `mgr|${m.name}` ? null : `mgr|${m.name}`)}>&#8943;</button>
+              {openMenu === `mgr|${m.name}` && (
+                <span className="menu">
+                  <button type="button" disabled={busy} onClick={() => { setOpenMenu(null); setEditing((p) => ({ ...p, [m.name]: p[m.name] ? null : { name: m.name, email: m.email || '', frequency: m.frequency } })); }}>Edit manager</button>
+                  <button type="button" className="danger" disabled={busy} onClick={() => { setOpenMenu(null);
+                    if (window.confirm(`Remove manager ${m.name}? Their employees will no longer be assigned to them. Past reviews will stay in reports.`)) {
+                      people({ action: 'deactivate-manager', manager: m.name }, `Removed manager ${m.name}. Past reviews stay in reports.`);
+                    }
+                  }}>Remove manager</button>
+                </span>
+              )}
             </span>
           </div>
           {editing[m.name] && (
             <div className="actions">
-              <input value={editing[m.name].name} placeholder="Manager name"
-                onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], name: e.target.value } }))} />
-              <input value={editing[m.name].email} placeholder="Manager email"
-                onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], email: e.target.value } }))} />
-              <select value={editing[m.name].frequency}
+              <label className="mini-field">Name<input value={editing[m.name].name} placeholder="Manager name"
+                onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], name: e.target.value } }))} /></label>
+              <label className="mini-field">Email<input value={editing[m.name].email} placeholder="Manager email"
+                onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], email: e.target.value } }))} /></label>
+              <label className="mini-field">Frequency<select value={editing[m.name].frequency}
                 onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], frequency: e.target.value } }))}>
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
-              </select>
+              </select></label>
               <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
                 const out = await people({ action: 'edit-manager', manager: m.name, newName: editing[m.name].name.trim(), email: editing[m.name].email, frequency: editing[m.name].frequency }, `Saved ${editing[m.name].name.trim()}.`);
                 if (out) setEditing((p) => ({ ...p, [m.name]: null }));
@@ -462,20 +471,25 @@ function People({ managers, monthKey, busy, adminPost }) {
               <button type="button" className="btn small" onClick={() => setEditing((p) => ({ ...p, [m.name]: null }))}>Cancel</button>
             </div>
           )}
+          {expanded[m.name] && (<>
           <div className="people-list">
             {m.employees.map((emp) => (
               <div className="people-row" key={emp}>
                 <span>{emp}</span>
-                <span className="row-actions">
-                  <button type="button" className="btn small" disabled={busy}
-                    onClick={() => setRenaming((p) => ({ ...p, [`${m.name}|${emp}`]: emp }))}>Edit name</button>
-                  <button type="button" className="btn small" disabled={busy}
-                    onClick={() => setReplacing((p) => ({ ...p, [`${m.name}|${emp}`]: '' }))}>Replace</button>
-                  <button type="button" className="btn small" disabled={busy} onClick={() => {
-                    if (window.confirm(`Remove ${emp} from ${m.name}? Past reviews will stay in reports.`)) {
-                      people({ action: 'remove', manager: m.name, employee: emp }, `Removed ${emp} from ${m.name}.`);
-                    }
-                  }}>Remove</button>
+                <span className="menu-wrap">
+                  <button type="button" className="btn small quiet dots" disabled={busy} aria-label={`Actions for ${emp}`}
+                    onClick={() => setOpenMenu(openMenu === `emp|${m.name}|${emp}` ? null : `emp|${m.name}|${emp}`)}>&#8943;</button>
+                  {openMenu === `emp|${m.name}|${emp}` && (
+                    <span className="menu">
+                      <button type="button" disabled={busy} onClick={() => { setOpenMenu(null); setRenaming((p) => ({ ...p, [`${m.name}|${emp}`]: emp })); }}>Edit name</button>
+                      <button type="button" disabled={busy} onClick={() => { setOpenMenu(null); setReplacing((p) => ({ ...p, [`${m.name}|${emp}`]: '' })); }}>Replace</button>
+                      <button type="button" className="danger" disabled={busy} onClick={() => { setOpenMenu(null);
+                        if (window.confirm(`Remove ${emp} from ${m.name}? Past reviews will stay in reports.`)) {
+                          people({ action: 'remove', manager: m.name, employee: emp }, `Removed ${emp} from ${m.name}.`);
+                        }
+                      }}>Remove</button>
+                    </span>
+                  )}
                 </span>
                 {renaming[`${m.name}|${emp}`] !== undefined && (
                   <span className="actions inline-actions">
@@ -521,6 +535,7 @@ function People({ managers, monthKey, busy, adminPost }) {
               if (out) setAddInputs((p) => ({ ...p, [m.name]: '' }));
             }}>Add employee</button>
           </div>
+          </>)}
         </div>
       ))}
       <h3>Add manager</h3>
