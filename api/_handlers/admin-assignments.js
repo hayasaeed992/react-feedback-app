@@ -44,6 +44,7 @@ module.exports = async (req, res) => {
   const monthKey = L.validMonth(body.monthKey) ? body.monthKey : null;
   if (!action || !manager) return L.sendJson(res, 400, { error: 'manager and action are required' });
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return L.sendJson(res, 400, { error: 'Please enter a valid email address.' });
+  if ([manager, employee, newEmployee, newName].some((v) => v.length > 80)) return L.sendJson(res, 400, { error: 'Name is too long. Please keep it under 80 characters.' });
   const db = L.getPool();
   const managers = await L.loadManagers();
   const existing = managers.find((m) => m.name === manager);
@@ -64,7 +65,7 @@ module.exports = async (req, res) => {
       if (!email) return L.sendJson(res, 400, { error: 'Manager email is required.' });
       if (email.toLowerCase() !== String(existing.email || '').toLowerCase() && managers.some((m) => m.name !== manager && m.email && m.email.toLowerCase() === email.toLowerCase())) return L.sendJson(res, 400, { error: 'This email is already used by another manager.' });
       const nextName = newName;
-      if (nextName !== manager && managers.some((m) => m.name === nextName)) return L.sendJson(res, 400, { error: `${nextName} is already a manager.` });
+      if (nextName.toLowerCase() !== manager.toLowerCase() && managers.some((m) => m.name.toLowerCase() === nextName.toLowerCase())) return L.sendJson(res, 400, { error: `${nextName} is already a manager.` });
       if (nextName !== manager) {
         const client = await db.connect();
         try {
@@ -102,7 +103,7 @@ module.exports = async (req, res) => {
     } else if (action === 'add') {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager. Add the manager first.' });
       if (!employee) return L.sendJson(res, 400, { error: 'Employee name is required.' });
-      if (existing.employees.includes(employee)) return L.sendJson(res, 400, { error: `${employee} is already assigned to ${manager}.` });
+      if (existing.employees.some((e) => e.toLowerCase() === employee.toLowerCase())) return L.sendJson(res, 400, { error: `${employee} is already assigned to ${manager}.` });
       await upsertAssignment(db, manager, employee, existing.email, existing.sib);
       await syncTracker(db, monthKey, manager, employee, null);
     } else if (action === 'remove') {
@@ -113,7 +114,7 @@ module.exports = async (req, res) => {
     } else if (action === 'replace') {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
       if (!employee || !newEmployee) return L.sendJson(res, 400, { error: 'Old and new employee names are required.' });
-      if (existing.employees.includes(newEmployee)) return L.sendJson(res, 400, { error: `${newEmployee} is already assigned to ${manager}.` });
+      if (existing.employees.some((e) => e.toLowerCase() === newEmployee.toLowerCase())) return L.sendJson(res, 400, { error: `${newEmployee} is already assigned to ${manager}.` });
       await db.query('UPDATE assignments SET end_date = CURRENT_DATE WHERE manager = $1 AND employee = $2 AND end_date IS NULL', [manager, employee]);
       await upsertAssignment(db, manager, newEmployee, existing.email, existing.sib);
       await syncTracker(db, monthKey, manager, newEmployee, employee);
