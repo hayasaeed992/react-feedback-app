@@ -390,8 +390,8 @@ function AdminApp() {
               <tr key={s.manager}><td>{s.manager}</td><td>{s.assigned}</td><td>{s.complete}</td><td>{s.pending}</td><td>{s.status}</td></tr>
             ))}
           </tbody></table>
-          <h3>Average by area</h3>
-          <table className="tbl"><thead><tr><th>Area</th><th>Average</th></tr></thead><tbody>
+          <h3>Average by criteria</h3>
+          <table className="tbl"><thead><tr><th>Criteria</th><th>Average</th></tr></thead><tbody>
             {AREAS.map((a) => <tr key={a.key}><td>{a.label}</td><td>{shownReport.byArea[a.key] ?? 'not yet rated'}</td></tr>)}
           </tbody></table>
           <h3>Month on month</h3>
