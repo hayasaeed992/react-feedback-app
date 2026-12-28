@@ -451,11 +451,14 @@ async function trackerSummary(monthKey) {
     const assigned = m.employees.length;
     const complete = mine.filter((r) => r.status === 'Complete').length;
     const isSub = submitted.has(m.name);
+    const pending = Math.max(0, assigned - complete);
+    const today = pktDate();
+    const missed = !isSub && pending > 0 && (monthKey < today.slice(0, 7) || (monthKey === today.slice(0, 7) && Number(today.slice(8, 10)) > 10));
     return {
       manager: m.name, email: m.email, frequency: m.frequency,
-      assigned, complete, pending: Math.max(0, assigned - complete),
+      assigned, complete, pending,
       submitted: isSub,
-      status: isSub ? 'Submitted' : complete === 0 ? 'Not started' : complete === assigned ? 'Complete' : 'In Progress',
+      status: isSub ? 'Submitted' : complete === assigned ? 'Complete' : missed ? 'Missed' : complete === 0 ? 'Not started' : 'In Progress',
       emailStatus: !mailByManager.has(m.name) ? 'Email not sent yet' : mailByManager.get(m.name) ? 'Email sent' : 'Email failed',
     };
   });
