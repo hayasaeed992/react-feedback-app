@@ -473,7 +473,7 @@ async function isSubmitted(monthKey, manager) {
   return rows.length > 0;
 }
 async function trackerSummary(monthKey) {
-  const managers = managersForMonth(await loadManagers(monthKey), monthKey);
+  const managers = await loadManagers(monthKey);
   const rows = (await loadTracker(monthKey)).filter((r) => r.status !== 'Cancelled');
   const { rows: subs } = await getPool().query('SELECT manager FROM submissions WHERE month_key = $1', [monthKey]);
   const submitted = new Set(subs.map((r) => r.manager));
@@ -486,15 +486,16 @@ async function trackerSummary(monthKey) {
     const assigned = m.employees.length;
     const complete = mine.filter((r) => r.status === 'Complete').length;
     const isSub = submitted.has(m.name);
-    const pending = Math.max(0, assigned - complete);
+    const due = !(m.frequency === 'quarterly' && !isSibMonth(monthKey));
+    const pending = due ? Math.max(0, assigned - complete) : 0;
     const today = pktDate();
-    const missed = !isSub && pending > 0 && (monthKey < today.slice(0, 7) || (monthKey === today.slice(0, 7) && Number(today.slice(8, 10)) > 10));
+    const missed = due && !isSub && pending > 0 && (monthKey < today.slice(0, 7) || (monthKey === today.slice(0, 7) && Number(today.slice(8, 10)) > 10));
     return {
-      manager: m.name, email: m.email, frequency: m.frequency,
+      manager: m.name, email: m.email, frequency: m.frequency, due, employees: m.employees,
       assigned, complete, pending,
       submitted: isSub,
-      status: isSub ? 'Submitted' : complete === assigned ? 'Complete' : missed ? 'Missed' : complete === 0 ? 'Not started' : 'In Progress',
-      emailStatus: !mailByManager.has(m.name) ? 'Email not sent yet' : mailByManager.get(m.name) ? 'Email sent' : 'Email failed',
+      status: !due ? 'Not due this month' : isSub ? 'Submitted' : complete === assigned ? 'Complete' : missed ? 'Missed' : complete === 0 ? 'Not started' : 'In Progress',
+      emailStatus: !due ? 'Quarterly, no mail this month' : !mailByManager.has(m.name) ? 'Email not sent yet' : mailByManager.get(m.name) ? 'Email sent' : 'Email failed',
     };
   });
 }

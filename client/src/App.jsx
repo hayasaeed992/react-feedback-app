@@ -433,7 +433,7 @@ function People({ managers, monthKey, busy, adminPost }) {
             </div>
             <span className="row-actions">
             <button type="button" className="btn small" disabled={busy}
-              onClick={() => setEditing((p) => ({ ...p, [m.name]: p[m.name] ? null : { email: m.email || '', frequency: m.frequency } }))}>
+              onClick={() => setEditing((p) => ({ ...p, [m.name]: p[m.name] ? null : { name: m.name, email: m.email || '', frequency: m.frequency } }))}>
               Edit manager
             </button>
             <button type="button" className="btn small" disabled={busy} onClick={() => {
@@ -445,6 +445,8 @@ function People({ managers, monthKey, busy, adminPost }) {
           </div>
           {editing[m.name] && (
             <div className="actions">
+              <input value={editing[m.name].name} placeholder="Manager name"
+                onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], name: e.target.value } }))} />
               <input value={editing[m.name].email} placeholder="Manager email"
                 onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], email: e.target.value } }))} />
               <select value={editing[m.name].frequency}
@@ -453,7 +455,7 @@ function People({ managers, monthKey, busy, adminPost }) {
                 <option value="quarterly">Quarterly</option>
               </select>
               <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
-                const out = await people({ action: 'edit-manager', manager: m.name, email: editing[m.name].email, frequency: editing[m.name].frequency }, `Saved ${m.name}.`);
+                const out = await people({ action: 'edit-manager', manager: m.name, newName: editing[m.name].name.trim(), email: editing[m.name].email, frequency: editing[m.name].frequency }, `Saved ${editing[m.name].name.trim()}.`);
                 if (out) setEditing((p) => ({ ...p, [m.name]: null }));
               }}>Save</button>
               <button type="button" className="btn small" onClick={() => setEditing((p) => ({ ...p, [m.name]: null }))}>Cancel</button>

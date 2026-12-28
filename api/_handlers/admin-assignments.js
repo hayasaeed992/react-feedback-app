@@ -38,6 +38,7 @@ module.exports = async (req, res) => {
   const manager = String(body.manager || '').trim();
   const employee = String(body.employee || '').trim();
   const newEmployee = String(body.newEmployee || '').trim();
+  const newName = String(body.newName || '').trim();
   const email = String(body.email || '').trim();
   const frequency = body.frequency === 'quarterly' ? 'quarterly' : body.frequency === 'monthly' ? 'monthly' : null;
   const monthKey = L.validMonth(body.monthKey) ? body.monthKey : null;
@@ -58,8 +59,25 @@ module.exports = async (req, res) => {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
       const nextEmail = email || existing.email;
       const nextFreq = frequency || existing.frequency;
-      await db.query('UPDATE manager_meta SET email = $1, frequency = $2 WHERE manager = $3', [nextEmail, nextFreq, manager]);
-      await db.query('UPDATE assignments SET manager_email = $1, sib = $2 WHERE manager = $3', [nextEmail, nextFreq === 'quarterly', manager]);
+      const nextName = newName || manager;
+      if (nextName !== manager && managers.some((m) => m.name === nextName)) return L.sendJson(res, 400, { error: `${nextName} is already a manager.` });
+      if (nextName !== manager) {
+        const client = await db.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query('UPDATE manager_meta SET manager = $1, email = $2, frequency = $3, token_version = token_version + 1 WHERE manager = $4', [nextName, nextEmail, nextFreq, manager]);
+          await client.query('UPDATE assignments SET manager = $1, manager_email = $2, sib = $3 WHERE manager = $4', [nextName, nextEmail, nextFreq === 'quarterly', manager]);
+          await client.query("UPDATE tracker SET manager = $1, review_key = month_key || '|' || $1 || '|' || employee WHERE manager = $2", [nextName, manager]);
+          await client.query("UPDATE reviews SET manager = $1, review_key = month_key || '|' || $1 || '|' || employee WHERE manager = $2", [nextName, manager]);
+          await client.query('UPDATE mail_events SET manager = $1 WHERE manager = $2', [nextName, manager]);
+          await client.query('UPDATE submissions SET manager = $1 WHERE manager = $2', [nextName, manager]);
+          await client.query('UPDATE mail_log SET manager = $1 WHERE manager = $2', [nextName, manager]);
+          await client.query('COMMIT');
+        } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+      } else {
+        await db.query('UPDATE manager_meta SET email = $1, frequency = $2 WHERE manager = $3', [nextEmail, nextFreq, manager]);
+        await db.query('UPDATE assignments SET manager_email = $1, sib = $2 WHERE manager = $3', [nextEmail, nextFreq === 'quarterly', manager]);
+      }
     } else if (action === 'deactivate-manager') {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
       await db.query('UPDATE manager_meta SET active = false WHERE manager = $1', [manager]);
