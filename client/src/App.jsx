@@ -454,7 +454,7 @@ function People({ managers, monthKey, busy, adminPost }) {
             </span>
           </div>
           {editing[m.name] && (
-            <div className="actions">
+            <div className="actions edit-panel">
               <label className="mini-field">Name<input value={editing[m.name].name} placeholder="Manager name"
                 onChange={(e) => setEditing((p) => ({ ...p, [m.name]: { ...p[m.name], name: e.target.value } }))} /></label>
               <label className="mini-field">Email<input value={editing[m.name].email} placeholder="Manager email"
@@ -464,7 +464,7 @@ function People({ managers, monthKey, busy, adminPost }) {
                 <option value="monthly">Monthly</option>
                 <option value="quarterly">Quarterly</option>
               </select></label>
-              <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
+              <button type="button" className="btn primary small" disabled={busy || !editing[m.name].name.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(editing[m.name].email.trim())} onClick={async () => {
                 const out = await people({ action: 'edit-manager', manager: m.name, newName: editing[m.name].name.trim(), email: editing[m.name].email, frequency: editing[m.name].frequency }, `Saved ${editing[m.name].name.trim()}.`);
                 if (out) setEditing((p) => ({ ...p, [m.name]: null }));
               }}>Save</button>
@@ -528,7 +528,7 @@ function People({ managers, monthKey, busy, adminPost }) {
           <div className="actions">
             <input placeholder="Add employee name" value={addInputs[m.name] || ''}
               onChange={(e) => setAddInputs((p) => ({ ...p, [m.name]: e.target.value }))} />
-            <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
+            <button type="button" className="btn primary small" disabled={busy || !(addInputs[m.name] || '').trim()} onClick={async () => {
               const name = (addInputs[m.name] || '').trim();
               if (!name) return;
               const out = await people({ action: 'add', manager: m.name, employee: name }, `Added ${name} to ${m.name}.`);

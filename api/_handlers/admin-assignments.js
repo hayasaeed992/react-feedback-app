@@ -51,6 +51,7 @@ module.exports = async (req, res) => {
     if (action === 'add-manager') {
       if (!email) return L.sendJson(res, 400, { error: 'Manager email is required.' });
       if (existing) return L.sendJson(res, 400, { error: `${manager} is already a manager.` });
+      if (managers.some((m) => m.email && m.email.toLowerCase() === email.toLowerCase())) return L.sendJson(res, 400, { error: 'This email is already used by another manager.' });
       await db.query(
         'INSERT INTO manager_meta (manager, email, frequency, active) VALUES ($1,$2,$3,true) ON CONFLICT (manager) DO UPDATE SET email = EXCLUDED.email, frequency = EXCLUDED.frequency, active = true',
         [manager, email, frequency || 'monthly']);
@@ -59,7 +60,10 @@ module.exports = async (req, res) => {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
       const nextEmail = email || existing.email;
       const nextFreq = frequency || existing.frequency;
-      const nextName = newName || manager;
+      if (!newName) return L.sendJson(res, 400, { error: 'Manager name is required.' });
+      if (!email) return L.sendJson(res, 400, { error: 'Manager email is required.' });
+      if (email.toLowerCase() !== String(existing.email || '').toLowerCase() && managers.some((m) => m.name !== manager && m.email && m.email.toLowerCase() === email.toLowerCase())) return L.sendJson(res, 400, { error: 'This email is already used by another manager.' });
+      const nextName = newName;
       if (nextName !== manager && managers.some((m) => m.name === nextName)) return L.sendJson(res, 400, { error: `${nextName} is already a manager.` });
       if (nextName !== manager) {
         const client = await db.connect();

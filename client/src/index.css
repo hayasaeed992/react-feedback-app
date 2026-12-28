@@ -103,3 +103,7 @@ button{font:inherit;cursor:pointer;min-height:40px}
 .chev.open{transform:rotate(90deg)}
 .people-list{animation:peopleIn .18s ease}
 @keyframes peopleIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+.actions.edit-panel{align-items:flex-end}
+.actions.edit-panel .btn{margin-bottom:1px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
