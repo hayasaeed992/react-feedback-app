@@ -14,10 +14,13 @@ module.exports = async (req, res) => {
     return L.sendJson(res, 200, { ok: true });
   }
   if (!L.authConfigured()) return L.sendJson(res, 503, { ok: false, configured: false, error: 'Admin login is not set up yet. Set JWT_SECRET and ADMIN_PASSWORD in Vercel, then redeploy.' });
+  const lockMinutes = await L.loginLockMinutes(req).catch(() => 0);
+  if (lockMinutes > 0) return L.sendJson(res, 429, { ok: false, error: `Too many wrong attempts. Please try again in ${lockMinutes} minute(s).` });
   const given = Buffer.from(String(body.password || ''));
   const expected = Buffer.from(String(process.env.ADMIN_PASSWORD || ''));
   const ok = given.length === expected.length && crypto.timingSafeEqual(given, expected);
-  if (!ok) return L.sendJson(res, 401, { ok: false, error: 'Wrong password. Please try again.' });
+  if (!ok) { await L.recordLoginFail(req).catch(() => {}); return L.sendJson(res, 401, { ok: false, error: 'Wrong password. Please try again.' }); }
+  await L.clearLoginFails(req).catch(() => {});
   const token = L.signToken({ role: 'admin' }, 12 * 60 * 60);
   res.setHeader('Set-Cookie', `admin_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${12 * 60 * 60}`);
   L.sendJson(res, 200, { ok: true });

@@ -130,6 +130,12 @@ async function ensureDb() {
           submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
           PRIMARY KEY (month_key, manager)
         );
+        CREATE TABLE IF NOT EXISTS login_attempts (
+          ip_hash TEXT PRIMARY KEY,
+          fails INT NOT NULL DEFAULT 0,
+          locked_until TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
         CREATE TABLE IF NOT EXISTS audit_logs (
           id SERIAL PRIMARY KEY,
           actor TEXT NOT NULL DEFAULT '',
@@ -219,6 +225,35 @@ function appUrl(req) {
   const host = req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host);
   const proto = (req && req.headers && req.headers['x-forwarded-proto']) || 'https';
   return host ? `${proto}://${host}` : '';
+}
+
+function clientIpHash(req) {
+  const ip = String((req.headers && (req.headers['x-forwarded-for'] || req.headers['x-real-ip'])) || 'unknown').split(',')[0].trim();
+  return require('crypto').createHash('sha256').update(ip).digest('hex');
+}
+async function loginLockMinutes(req) {
+  if (!dbConfigured()) return 0;
+  await ensureDb();
+  const { rows } = await getPool().query('SELECT locked_until FROM login_attempts WHERE ip_hash = $1', [clientIpHash(req)]);
+  if (!rows.length || !rows[0].locked_until) return 0;
+  const ms = new Date(rows[0].locked_until).getTime() - Date.now();
+  return ms > 0 ? Math.ceil(ms / 60000) : 0;
+}
+async function recordLoginFail(req) {
+  if (!dbConfigured()) return;
+  await ensureDb();
+  await getPool().query(`
+    INSERT INTO login_attempts (ip_hash, fails, locked_until, updated_at)
+    VALUES ($1, 1, NULL, now())
+    ON CONFLICT (ip_hash) DO UPDATE SET
+      fails = CASE WHEN login_attempts.updated_at < now() - interval '15 minutes' THEN 1 ELSE login_attempts.fails + 1 END,
+      locked_until = CASE WHEN (CASE WHEN login_attempts.updated_at < now() - interval '15 minutes' THEN 1 ELSE login_attempts.fails + 1 END) >= 3 THEN now() + interval '15 minutes' ELSE NULL END,
+      updated_at = now()`, [clientIpHash(req)]);
+}
+async function clearLoginFails(req) {
+  if (!dbConfigured()) return;
+  await ensureDb();
+  await getPool().query('DELETE FROM login_attempts WHERE ip_hash = $1', [clientIpHash(req)]);
 }
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -650,7 +685,7 @@ async function sendReminders(req, monthKey, kind) {
 module.exports = {
   AREAS, AREA_KEYS, SCALE, DEFAULT_MONTH, SIB_MONTHS,
   TEST_MODE, TEST_MAIL_TO, TEST_MAIL_TO_VDI, ALLOW_FAZAL_TO_SADIA,
-  testMode, testMailTo, testMailToVdi, testRouteFor, managerIndex,
+  testMode, testMailTo, testMailToVdi, loginLockMinutes, recordLoginFail, clearLoginFails, testRouteFor, managerIndex,
   databaseUrl, dbConfigured, authConfigured, mailConfigured,
   getPool, ensureDb, monthLabel, validMonth, reviewKey, isSibMonth,
   monthBounds, pktDate, validateRatings, avg, routeMail, appUrl,
