@@ -83,6 +83,18 @@ module.exports = async (req, res) => {
       await db.query('UPDATE manager_meta SET active = false WHERE manager = $1', [manager]);
       await db.query('UPDATE assignments SET end_date = CURRENT_DATE WHERE manager = $1 AND end_date IS NULL', [manager]);
       await db.query("UPDATE tracker SET status = 'Cancelled' WHERE month_key = $1 AND manager = $2 AND status = 'Pending'", [monthKey, manager]);
+    } else if (action === 'rename-employee') {
+      if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager.' });
+      if (!employee || !newEmployee) return L.sendJson(res, 400, { error: 'Old and new employee names are required.' });
+      if (newEmployee !== employee && existing.employees.includes(newEmployee)) return L.sendJson(res, 400, { error: `${newEmployee} is already assigned to ${manager}.` });
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('UPDATE assignments SET employee = $1 WHERE manager = $2 AND employee = $3', [newEmployee, manager, employee]);
+        await client.query("UPDATE tracker SET employee = $1, review_key = month_key || '|' || manager || '|' || $1 WHERE manager = $2 AND employee = $3", [newEmployee, manager, employee]);
+        await client.query("UPDATE reviews SET employee = $1, review_key = month_key || '|' || manager || '|' || $1 WHERE manager = $2 AND employee = $3", [newEmployee, manager, employee]);
+        await client.query('COMMIT');
+      } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
     } else if (action === 'add') {
       if (!existing) return L.sendJson(res, 400, { error: 'Unknown manager. Add the manager first.' });
       if (!employee) return L.sendJson(res, 400, { error: 'Employee name is required.' });

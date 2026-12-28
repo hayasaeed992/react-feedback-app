@@ -411,6 +411,7 @@ function AdminApp() {
 function People({ managers, monthKey, busy, adminPost }) {
   const [addInputs, setAddInputs] = useState({});
   const [replacing, setReplacing] = useState({});
+  const [renaming, setRenaming] = useState({});
   const [editing, setEditing] = useState({});
   const [newManager, setNewManager] = useState({ name: '', email: '', frequency: 'monthly' });
   const total = managers.reduce((a, m) => a + m.employees.length, 0);
@@ -467,6 +468,8 @@ function People({ managers, monthKey, busy, adminPost }) {
                 <span>{emp}</span>
                 <span className="row-actions">
                   <button type="button" className="btn small" disabled={busy}
+                    onClick={() => setRenaming((p) => ({ ...p, [`${m.name}|${emp}`]: emp }))}>Edit name</button>
+                  <button type="button" className="btn small" disabled={busy}
                     onClick={() => setReplacing((p) => ({ ...p, [`${m.name}|${emp}`]: '' }))}>Replace</button>
                   <button type="button" className="btn small" disabled={busy} onClick={() => {
                     if (window.confirm(`Remove ${emp} from ${m.name}? Past reviews will stay in reports.`)) {
@@ -474,6 +477,21 @@ function People({ managers, monthKey, busy, adminPost }) {
                     }
                   }}>Remove</button>
                 </span>
+                {renaming[`${m.name}|${emp}`] !== undefined && (
+                  <span className="actions inline-actions">
+                    <input autoFocus placeholder="Employee name" value={renaming[`${m.name}|${emp}`]}
+                      onChange={(e) => setRenaming((p) => ({ ...p, [`${m.name}|${emp}`]: e.target.value }))} />
+                    <button type="button" className="btn primary small" disabled={busy} onClick={async () => {
+                      const newName = (renaming[`${m.name}|${emp}`] || '').trim();
+                      if (!newName) return;
+                      const out = await people({ action: 'rename-employee', manager: m.name, employee: emp, newEmployee: newName },
+                        `Renamed ${emp} to ${newName}. Reports updated.`);
+                      if (out) setRenaming((p) => { const next = { ...p }; delete next[`${m.name}|${emp}`]; return next; });
+                    }}>Save</button>
+                    <button type="button" className="btn small"
+                      onClick={() => setRenaming((p) => { const next = { ...p }; delete next[`${m.name}|${emp}`]; return next; })}>Cancel</button>
+                  </span>
+                )}
                 {replacing[`${m.name}|${emp}`] !== undefined && (
                   <span className="actions inline-actions">
                     <input autoFocus placeholder={`Replace ${emp} with`} value={replacing[`${m.name}|${emp}`]}
